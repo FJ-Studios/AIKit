@@ -13,6 +13,10 @@ enum ShellRunner {
     }
 
     /// Run a command and return the result when it completes.
+    ///
+    /// The child's stdin is the null device, never this process's own: a tool
+    /// that reads stdin before doing its work sees EOF and proceeds, instead of
+    /// blocking on a descriptor only the caller could close.
     static func run(_ command: String, arguments: [String] = []) async throws -> Result {
         try await withCheckedThrowingContinuation { continuation in
             let process = Process()
@@ -23,6 +27,7 @@ enum ShellRunner {
             let stderrPipe = Pipe()
             process.standardOutput = stdoutPipe
             process.standardError = stderrPipe
+            process.standardInput = FileHandle.nullDevice
 
             do {
                 try process.run()
@@ -46,6 +51,8 @@ enum ShellRunner {
     }
 
     /// Run a command and stream stdout lines via callback.
+    ///
+    /// The child's stdin is the null device, on the same rule as ``run(_:arguments:)``.
     static func stream(
         _ command: String,
         arguments: [String] = [],
@@ -60,6 +67,7 @@ enum ShellRunner {
             let stderrPipe = Pipe()
             process.standardOutput = stdoutPipe
             process.standardError = stderrPipe
+            process.standardInput = FileHandle.nullDevice
 
             // Stream stdout lines as they arrive.
             stdoutPipe.fileHandleForReading.readabilityHandler = { handle in
@@ -96,12 +104,15 @@ enum ShellRunner {
     }
 
     /// Check if a command exists in PATH.
+    ///
+    /// The child's stdin is the null device, on the same rule as ``run(_:arguments:)``.
     static func commandExists(_ name: String) -> Bool {
         let process = Process()
         process.executableURL = URL(fileURLWithPath: "/usr/bin/which")
         process.arguments = [name]
         process.standardOutput = Pipe()
         process.standardError = Pipe()
+        process.standardInput = FileHandle.nullDevice
 
         do {
             try process.run()
