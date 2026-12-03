@@ -19,9 +19,9 @@ let package = Package(
         .package(url: "https://github.com/FJ-Studios/NetKit.git", from: "2.1.0"),
         // swift-log — the three CLI providers log their attempts and fallbacks.
         .package(url: "https://github.com/apple/swift-log.git", from: "1.0.0"),
-        // ShellKit v0.1.0 — async subprocess primitives with a hard timeout
+        // ShellKit v0.8.0 — async subprocess primitives with a hard timeout
         // (TimedShellExecutor); CLISubprocessProvider runs every CLI through it.
-        .package(url: "https://github.com/obyw-one/ShellKit", from: "0.1.0"),
+        .package(url: "https://github.com/obyw-one/ShellKit", from: "0.8.0"),
     ],
     targets: [
         .target(
