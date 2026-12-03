@@ -110,8 +110,16 @@ public struct AgentSessionEntry: Equatable, Sendable {
 public enum ClaudeSessionIndex {
 
     /// Default projects root (`~/.claude/projects`).
+    ///
+    /// Composed component by component (W25), not from a `".claude/projects"`
+    /// literal: a string with separators in it is a POSIX path pretending to be
+    /// portable. The location is Claude Code's own convention, so it is
+    /// home-relative rather than resolved through AIKit's path owners.
     public static var defaultRoot: String {
-        "\(NSHomeDirectory())/.claude/projects"
+        FileManager.default.homeDirectoryForCurrentUser
+            .appending(path: ".claude")
+            .appending(path: "projects")
+            .path(percentEncoded: false)
     }
 
     // MARK: - Scan
