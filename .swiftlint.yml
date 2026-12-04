@@ -60,7 +60,6 @@ excluded:
   - Package.swift
 
 reporter: "xcode"
-baseline: .swiftlint-baseline.json
 
 custom_rules:
   # A FIXME/TODO is debt with an address. Allowed forms — the reference is the

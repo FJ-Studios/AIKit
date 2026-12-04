@@ -1,5 +1,5 @@
 {
-  "originHash" : "72002b70cf6d89a713910965f498b354e2617348f12a096bbf34993af7da55a4",
+  "originHash" : "6f3a3289da0d5035e25afe48cf951264f2f205fc5227f48c3898c006b01aac9a",
   "pins" : [
     {
       "identity" : "corekit",
@@ -24,8 +24,8 @@
       "kind" : "remoteSourceControl",
       "location" : "https://github.com/obyw-one/ShellKit",
       "state" : {
-        "revision" : "505fb73bd72c0075ed98c93a274f1a45e675a2c8",
-        "version" : "0.1.1"
+        "revision" : "9f0eddf9909b19f50dacffdb397794dfd1a505d0",
+        "version" : "0.8.0"
       }
     },
     {
