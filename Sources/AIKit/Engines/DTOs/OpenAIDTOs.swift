@@ -192,8 +192,6 @@ enum ChatCompletionReply: Decodable, Sendable {
     }
 }
 
-// MARK: - Members declared beside their types
-
 extension ChatCompletionRequest.ToolDefinition {
     struct FunctionDef: Encodable, Sendable {
         let name: String

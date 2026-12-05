@@ -182,6 +182,7 @@ public struct AIProviderEntry: Sendable, Equatable, Codable {
     }
 
     /// `request_timeout`, written as a whole number or with decimals.
+    /// The TOML decoder reports a present whole number read as `Double` as a missing key, hence that catch.
     private static func decodeSeconds(
         from container: KeyedDecodingContainer<CodingKeys>
     ) throws -> TimeInterval? {
@@ -189,7 +190,6 @@ public struct AIProviderEntry: Sendable, Equatable, Codable {
         do {
             return try container.decodeIfPresent(TimeInterval.self, forKey: .requestTimeout)
         } catch DecodingError.typeMismatch, DecodingError.keyNotFound {
-            // The key is there. The TOML decoder reports a whole number read as a `Double` as a missing key.
             return try container.decodeIfPresent(Int.self, forKey: .requestTimeout).map(TimeInterval.init)
         }
     }

@@ -340,6 +340,7 @@ public struct ModelDownloadPlanner: Sendable {
     }
 
     /// Bytes the volume holding `url` reports available for important usage.
+    /// nil is "unknown" (logged when the read fails), never counted as enough or as too little.
     public static func availableCapacity(at url: URL) -> Int64? {
         let probe = nearestExistingAncestor(of: url)
         do {
@@ -351,7 +352,6 @@ public struct ModelDownloadPlanner: Sendable {
             return values.volumeAvailableCapacity.map(Int64.init)
             #endif
         } catch {
-            // nil is this function's "unknown", which the plan prints as such and never counts as enough or too little.
             Logger(label: "aikit.model-download").warning("Free space at \(probe.path) could not be read: \(error)")
             return nil
         }
@@ -393,7 +393,6 @@ public struct ModelDownloadPlanner: Sendable {
                 do {
                     try await Task.sleep(for: timeout)
                 } catch {
-                    // Cancelled because the path reported first; either way this child has no report.
                     return nil
                 }
                 return nil

@@ -237,15 +237,13 @@ extension AIRequest {
         }
 
         /// The transcript, preferring the `.txt` the binary wrote and falling back to stdout. `nil` when neither
-        /// carries a word, which the caller turns into ``TranscriptionError/emptyTranscript(_:)``.
+        /// carries a word, which the caller turns into ``TranscriptionError/emptyTranscript(_:)``; an unreadable file throws.
         static func transcript(at path: String, orStdout stdout: String) throws -> String? {
             do {
                 let text = try String(contentsOfFile: path, encoding: .utf8)
                 let trimmed = text.trimmingCharacters(in: .whitespacesAndNewlines)
                 if !trimmed.isEmpty { return trimmed }
-            } catch where FileManager.isAbsence(error) {
-                // The binary wrote no file, so what it printed is the transcript.
-            }
+            } catch where FileManager.isAbsence(error) {}
             let trimmedStdout = stdout.trimmingCharacters(in: .whitespacesAndNewlines)
             return trimmedStdout.isEmpty ? nil : trimmedStdout
         }

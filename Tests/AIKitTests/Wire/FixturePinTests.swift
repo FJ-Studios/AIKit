@@ -280,7 +280,6 @@ struct FixtureLiteralRatchetTests {
                 let value = try JSONValue(parsingJSON: text)
                 return value.object != nil || value.array != nil
             } catch {
-                // Text that does not parse is not a JSON literal, which is the whole question.
                 return false
             }
         }
