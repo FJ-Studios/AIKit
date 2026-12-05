@@ -1,5 +1,5 @@
+import CoreKit
 import Foundation
-import os
 import Testing
 @testable import AIKit
 
@@ -28,7 +28,7 @@ import Testing
 
         @Test("stream gives the child the null device as stdin")
         func streamUsesNullDevice() async throws {
-            let lines = OSAllocatedUnfairLock(initialState: [String]())
+            let lines = LockedState<[String]>([])
 
             let result = try await ShellRunner.stream("/bin/sh", arguments: ["-c", Self.probe]) { line in
                 lines.withLock { $0.append(line) }

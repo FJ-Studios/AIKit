@@ -1,4 +1,5 @@
 import AIKitTestSupport
+import CoreKit
 import Foundation
 import Testing
 
@@ -20,7 +21,7 @@ struct TranscriptionProviderTests {
 
         init() throws {
             url = testScratchRoot
-                .appendingPathComponent("aikit-w6-\(UUID().uuidString)", isDirectory: true)
+                .appending(path: "aikit-w6-\(UUID().uuidString)", directoryHint: .isDirectory)
             try FileManager.default.createDirectory(at: url, withIntermediateDirectories: true)
         }
 
@@ -234,24 +235,58 @@ struct TranscriptionProviderTests {
 
 #if canImport(ShellKit)
 
-    /// Stands in for the `whisper-cli` binary.
-    final class StubWhisperCLI: ShellExecutorProtocol, @unchecked Sendable {
-        /// Every argument list the provider ran, in order.
+    /// The mutable half of ``StubWhisperCLI``.
+    private struct WhisperState: Sendable {
         var calls: [[String]] = []
-        /// Written to `<--output-file>.txt` when the stub "succeeds". `nil`
-        /// writes nothing — the binary that produced no transcript.
         var transcript: String?
         var stdout = ""
         var stderr = ""
         var exitCode: Int32 = 0
         var toThrow: (any Error)?
-        /// The timeout the provider asked for.
         var observedTimeout: TimeInterval?
-        /// Whether the audio file existed at the moment of the call.
         var audioExistedAtCallTime: Bool?
+    }
+
+    /// Stands in for the `whisper-cli` binary.
+    final class StubWhisperCLI: ShellExecutorProtocol, Sendable {
+        /// Every argument list the provider ran, in order.
+        private let state: LockedState<WhisperState>
+
+        var calls: [[String]] { state.withLock { $0.calls } }
+        /// Written to `<--output-file>.txt` when the stub "succeeds". `nil`
+        /// writes nothing — the binary that produced no transcript.
+        var transcript: String? {
+            get { state.withLock { $0.transcript } }
+            set { state.withLock { $0.transcript = newValue } }
+        }
+
+        var stdout: String {
+            get { state.withLock { $0.stdout } }
+            set { state.withLock { $0.stdout = newValue } }
+        }
+
+        var stderr: String {
+            get { state.withLock { $0.stderr } }
+            set { state.withLock { $0.stderr = newValue } }
+        }
+
+        var exitCode: Int32 {
+            get { state.withLock { $0.exitCode } }
+            set { state.withLock { $0.exitCode = newValue } }
+        }
+
+        var toThrow: (any Error)? {
+            get { state.withLock { $0.toThrow } }
+            set { state.withLock { $0.toThrow = newValue } }
+        }
+
+        /// The timeout the provider asked for.
+        var observedTimeout: TimeInterval? { state.withLock { $0.observedTimeout } }
+        /// Whether the audio file existed at the moment of the call.
+        var audioExistedAtCallTime: Bool? { state.withLock { $0.audioExistedAtCallTime } }
 
         init(transcript: String? = nil) {
-            self.transcript = transcript
+            self.state = LockedState(WhisperState(transcript: transcript))
         }
 
         /// The `--output-file` value from an argument list.
@@ -269,10 +304,11 @@ struct TranscriptionProviderTests {
             timeout: TimeInterval,
             stdin: Data?
         ) async throws -> ShellCommandResult {
-            calls.append(args)
-            observedTimeout = timeout
-            if let audio = args.last {
-                audioExistedAtCallTime = FileManager.default.fileExists(atPath: audio)
+            let audioExisted = args.last.map { FileManager.default.fileExists(atPath: $0) }
+            state.withLock {
+                $0.calls.append(args)
+                $0.observedTimeout = timeout
+                $0.audioExistedAtCallTime = audioExisted
             }
             if let toThrow { throw toThrow }
             if let transcript, let stem = Self.outputStem(in: args) {
@@ -1050,7 +1086,7 @@ struct TranscriptionProviderTests {
 
         @Test("No string output means no transcript, and no transcript is an error")
         func emptyOutputIsNotATranscript() throws {
-            let blank = try MLDictionaryFeatureProvider(dictionary: ["text": "   " as NSString])
+            let blank = try MLDictionaryFeatureProvider(dictionary: ["text": "   "])
             #expect(CoreMLWhisperProvider.transcript(in: blank) == nil)
 
             let numeric = try MLDictionaryFeatureProvider(dictionary: ["logits": NSNumber(value: 1.0)])
@@ -1060,7 +1096,7 @@ struct TranscriptionProviderTests {
         @Test("A string output is the transcript, trimmed")
         func stringOutputIsTheTranscript() throws {
             let output = try MLDictionaryFeatureProvider(
-                dictionary: ["text": "  Voice goes through the same request.\n" as NSString]
+                dictionary: ["text": "  Voice goes through the same request.\n"]
             )
             #expect(CoreMLWhisperProvider.transcript(in: output) == "Voice goes through the same request.")
         }

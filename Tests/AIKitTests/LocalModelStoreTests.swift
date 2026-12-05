@@ -19,7 +19,7 @@ struct LocalModelStoreTests {
 
         init(scope: String = "local-model-store") throws {
             let paths = try TestPathLayer(scope: scope)
-            let scratchFiles = paths.root.appendingPathComponent("downloaded")
+            let scratchFiles = paths.root.appending(path: "downloaded")
             try FileManager.default.createDirectory(
                 at: scratchFiles, withIntermediateDirectories: true)
             self.paths = paths
@@ -59,7 +59,7 @@ struct LocalModelStoreTests {
         let fixture = try Fixture()
 
         let descriptor = sampleDescriptor()
-        let fakePath = fixture.scratchFiles.appendingPathComponent("fake.gguf")
+        let fakePath = fixture.scratchFiles.appending(path: "fake.gguf")
         try Data(repeating: 0, count: 1024).write(to: fakePath)
 
         try fixture.store.register(descriptor, at: fakePath)
@@ -76,7 +76,7 @@ struct LocalModelStoreTests {
 
         let descriptor = sampleDescriptor()
         let id = descriptor.id
-        let fakePath = fixture.scratchFiles.appendingPathComponent("fake.gguf")
+        let fakePath = fixture.scratchFiles.appending(path: "fake.gguf")
         try Data(count: 512).write(to: fakePath)
 
         #expect(!(try fixture.store.isDownloaded(id)))
@@ -91,7 +91,7 @@ struct LocalModelStoreTests {
         let fixture = try Fixture()
 
         let descriptor = sampleDescriptor()
-        let fakePath = fixture.scratchFiles.appendingPathComponent("deletable.gguf")
+        let fakePath = fixture.scratchFiles.appending(path: "deletable.gguf")
         try Data(count: 256).write(to: fakePath)
 
         try fixture.store.register(descriptor, at: fakePath)
@@ -120,8 +120,8 @@ struct LocalModelStoreTests {
         let desc1 = sampleDescriptor(modelId: "test/model-a")
         let desc2 = sampleDescriptor(modelId: "test/model-b")
 
-        let path1 = fixture.scratchFiles.appendingPathComponent("a.gguf")
-        let path2 = fixture.scratchFiles.appendingPathComponent("b.gguf")
+        let path1 = fixture.scratchFiles.appending(path: "a.gguf")
+        let path2 = fixture.scratchFiles.appending(path: "b.gguf")
 
         try Data(repeating: 0xAA, count: 2048).write(to: path1)
         try Data(repeating: 0xBB, count: 4096).write(to: path2)
@@ -163,7 +163,7 @@ struct LocalModelStoreTests {
         let fixture = try Fixture()
 
         let descriptor = sampleDescriptor()
-        let fakePath = fixture.scratchFiles.appendingPathComponent("round.gguf")
+        let fakePath = fixture.scratchFiles.appending(path: "round.gguf")
         try Data(count: 777).write(to: fakePath)
         try fixture.store.register(descriptor, at: fakePath)
 

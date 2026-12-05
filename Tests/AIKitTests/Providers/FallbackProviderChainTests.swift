@@ -1,3 +1,4 @@
+import CoreKit
 import Foundation
 import Testing
 
@@ -47,20 +48,15 @@ struct FallbackProviderChainTests {
     }
 
     /// What timeout each provider was handed, in call order.
-    private final class TimeoutRecorder: @unchecked Sendable {
-        private let lock = NSLock()
-        private var calls: [(id: String, timeout: TimeInterval)] = []
+    private final class TimeoutRecorder: Sendable {
+        private let calls = LockedState<[(id: String, timeout: TimeInterval)]>([])
 
         func record(id: String, timeout: TimeInterval) {
-            lock.lock()
-            defer { lock.unlock() }
-            calls.append((id, timeout))
+            calls.withLock { $0.append((id, timeout)) }
         }
 
         var observed: [(id: String, timeout: TimeInterval)] {
-            lock.lock()
-            defer { lock.unlock() }
-            return calls
+            return calls.withLock { $0 }
         }
     }
 

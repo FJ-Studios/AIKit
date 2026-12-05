@@ -46,7 +46,7 @@ struct ModelStoreTests {
 
         init(scope: String = "model-store") throws {
             let paths = try TestPathLayer(scope: scope)
-            let extraRoot = paths.root.appendingPathComponent("lmstudio")
+            let extraRoot = paths.root.appending(path: "lmstudio")
             let modelsRoot = paths.layer.base(of: AIKitNode.models)
             try FileManager.default.createDirectory(
                 at: modelsRoot, withIntermediateDirectories: true)
@@ -136,7 +136,7 @@ struct ModelStoreTests {
     @Test("Serving the models node from elsewhere moves every location too")
     func aNodeRootOverrideMovesEverything() throws {
         let plain = try TestPathLayer(scope: "node-root-plain")
-        let elsewhere = plain.root.appendingPathComponent("external-disk")
+        let elsewhere = plain.root.appending(path: "external-disk")
         let moved = try TestPathLayer(
             scope: "node-root-moved", nodeRoots: [.models: elsewhere])
 
@@ -163,7 +163,7 @@ struct ModelStoreTests {
 
         for relative in sources {
             let url = relative.split(separator: PathSeparator.posix.character)
-                .reduce(packageRoot) { $0.appendingPathComponent(String($1)) }
+                .reduce(packageRoot) { $0.appending(path: String($1)) }
             let source = try String(contentsOf: url, encoding: .utf8)
             let offenders = SwiftSourceLiterals.all(in: source)
                 .filter { literal in
@@ -252,8 +252,8 @@ struct ModelStoreTests {
         try Self.write(
             weights,
             to: sandbox.extraRoot
-                .appendingPathComponent(repository)
-                .appendingPathComponent("model.safetensors")
+                .appending(path: repository)
+                .appending(path: "model.safetensors")
         )
         let file = Self.file("model.safetensors", weights)
 
@@ -269,8 +269,8 @@ struct ModelStoreTests {
 
         let weights = Data("the weights of a model that is already on disk".utf8)
         let existing = sandbox.extraRoot
-            .appendingPathComponent(repository)
-            .appendingPathComponent("model.safetensors")
+            .appending(path: repository)
+            .appending(path: "model.safetensors")
         try Self.write(weights, to: existing)
 
         let file = Self.file("model.safetensors", weights)
@@ -297,12 +297,12 @@ struct ModelStoreTests {
         let repository = "mlx-community/Test-7B-4bit"
 
         let bytes = Data("a small file the hub cache keeps behind a link".utf8)
-        let cache = sandbox.extraRoot.appendingPathComponent("hub-cache")
-        let blob = cache.appendingPathComponent("blobs").appendingPathComponent("abc")
+        let cache = sandbox.extraRoot.appending(path: "hub-cache")
+        let blob = cache.appending(path: "blobs").appending(path: "abc")
         try Self.write(bytes, to: blob)
-        let snapshot = cache.appendingPathComponent("snapshots").appendingPathComponent("rev")
+        let snapshot = cache.appending(path: "snapshots").appending(path: "rev")
         try FileManager.default.createDirectory(at: snapshot, withIntermediateDirectories: true)
-        let link = snapshot.appendingPathComponent("config.json")
+        let link = snapshot.appending(path: "config.json")
         try FileManager.default.createSymbolicLink(
             atPath: link.path,
             withDestinationPath: "../../blobs/abc"
@@ -329,8 +329,8 @@ struct ModelStoreTests {
         try Self.write(
             imposter,
             to: sandbox.extraRoot
-                .appendingPathComponent(repository)
-                .appendingPathComponent("model.safetensors")
+                .appending(path: repository)
+                .appending(path: "model.safetensors")
         )
 
         #expect(
@@ -348,8 +348,8 @@ struct ModelStoreTests {
         try Self.write(
             bytes,
             to: sandbox.extraRoot
-                .appendingPathComponent(repository)
-                .appendingPathComponent("model.safetensors")
+                .appending(path: repository)
+                .appending(path: "model.safetensors")
         )
 
         let file = ModelFile(
@@ -369,9 +369,9 @@ struct ModelStoreTests {
         let weights = Data("weights kept in a content-addressed blob".utf8)
         let hex = Self.sha256Hex(of: weights)
         let blob = sandbox.extraRoot
-            .appendingPathComponent("models--mlx-community--Test-7B-4bit")
-            .appendingPathComponent("blobs")
-            .appendingPathComponent(hex)
+            .appending(path: "models--mlx-community--Test-7B-4bit")
+            .appending(path: "blobs")
+            .appending(path: hex)
         try Self.write(weights, to: blob)
 
         #expect(
@@ -393,10 +393,10 @@ struct ModelStoreTests {
         let oid = hasher.finalize().map { String(format: "%02x", $0) }.joined()
 
         let snapshot = sandbox.extraRoot
-            .appendingPathComponent("models--mlx-community--Test-7B-4bit")
-            .appendingPathComponent("snapshots")
-            .appendingPathComponent("abc123")
-        try Self.write(config, to: snapshot.appendingPathComponent("config.json"))
+            .appending(path: "models--mlx-community--Test-7B-4bit")
+            .appending(path: "snapshots")
+            .appending(path: "abc123")
+        try Self.write(config, to: snapshot.appending(path: "config.json"))
 
         let file = ModelFile(
             path: "config.json",
@@ -405,7 +405,7 @@ struct ModelStoreTests {
         )
         #expect(
             try sandbox.store.locate(file, ofRepository: repository)?.resolvingSymlinksInPath()
-                == snapshot.appendingPathComponent("config.json").resolvingSymlinksInPath()
+                == snapshot.appending(path: "config.json").resolvingSymlinksInPath()
         )
     }
 
@@ -414,10 +414,10 @@ struct ModelStoreTests {
         let sandbox = try Sandbox()
 
         let weights = Data(repeating: 0xAB, count: 4096)
-        let blob = sandbox.extraRoot.appendingPathComponent("blobs/deadbeef")
+        let blob = sandbox.extraRoot.appending(path: "blobs/deadbeef")
         try Self.write(weights, to: blob)
 
-        let snapshot = sandbox.extraRoot.appendingPathComponent("snapshots/rev/model.safetensors")
+        let snapshot = sandbox.extraRoot.appending(path: "snapshots/rev/model.safetensors")
         try FileManager.default.createDirectory(
             at: snapshot.deletingLastPathComponent(),
             withIntermediateDirectories: true
@@ -517,7 +517,7 @@ struct ModelStoreTests {
         let sandbox = try Sandbox()
 
         let bytes = Data(repeating: 0x7F, count: 9 * 1024 * 1024)
-        let url = sandbox.root.appendingPathComponent("big.safetensors")
+        let url = sandbox.root.appending(path: "big.safetensors")
         try Self.write(bytes, to: url)
 
         let reports = Reports()
@@ -545,7 +545,7 @@ struct ModelStoreTests {
     func gitBlobDigestMatchesGitHashObject() throws {
         let sandbox = try Sandbox()
 
-        let url = sandbox.root.appendingPathComponent("hello.txt")
+        let url = sandbox.root.appending(path: "hello.txt")
         try Self.write(Data("hello\n".utf8), to: url)
 
         let hex = try sandbox.store.digest(
@@ -562,8 +562,8 @@ struct ModelStoreTests {
 
         let config = Data(#"{"model_type":"mistral"}"#.utf8)
         let url = sandbox.extraRoot
-            .appendingPathComponent(repository)
-            .appendingPathComponent("config.json")
+            .appending(path: repository)
+            .appending(path: "config.json")
         try Self.write(config, to: url)
 
         var hasher = Insecure.SHA1()
@@ -697,20 +697,15 @@ struct ModelStoreTests {
 }
 
 /// Collects `(bytes, total)` reports from a `@Sendable` progress callback.
-private final class Reports: @unchecked Sendable {
-    private let lock = NSLock()
-    private var storage: [(Int64, Int64)] = []
+private final class Reports: Sendable {
+    private let storage = LockedState<[(Int64, Int64)]>([])
 
     func append(_ bytes: Int64, _ total: Int64) {
-        lock.lock()
-        defer { lock.unlock() }
-        storage.append((bytes, total))
+        storage.withLock { $0.append((bytes, total)) }
     }
 
     var all: [(Int64, Int64)] {
-        lock.lock()
-        defer { lock.unlock() }
-        return storage
+        return storage.withLock { $0 }
     }
 }
 

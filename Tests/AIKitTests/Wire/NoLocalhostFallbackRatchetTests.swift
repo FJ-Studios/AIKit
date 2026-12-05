@@ -109,7 +109,7 @@ struct NoLocalhostFallbackRatchetTests {
             .deletingLastPathComponent()
             .deletingLastPathComponent()
             .deletingLastPathComponent()
-            .appendingPathComponent("Sources")
+            .appending(path: "Sources")
     }
 
     static func relative(_ file: URL) -> String {

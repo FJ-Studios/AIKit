@@ -54,12 +54,11 @@ struct FixtureHubTreeEntry: Encodable, Sendable {
 }
 
 /// The Hugging Face routes `DefaultModelRegistry.download` calls, answered from memory.
-final class HubStub: NetworkProtocol, @unchecked Sendable {
+final class HubStub: NetworkProtocol, Sendable {
 
-    private let lock = NSLock()
     private let model: HFModelInfo
     private let tree: [FixtureHubTreeEntry]
-    private var paths: [String] = []
+    private let paths = LockedState<[String]>([])
 
     init(model: HFModelInfo, tree: [FixtureHubTreeEntry]) {
         self.model = model
@@ -67,7 +66,7 @@ final class HubStub: NetworkProtocol, @unchecked Sendable {
     }
 
     /// Every endpoint path this stub was asked for, in order.
-    var requestedPaths: [String] { lock.withLock { paths } }
+    var requestedPaths: [String] { paths.withLock { $0 } }
 
     func sendRequest<T: Decodable & Sendable>(endpoint: EndPoint) async throws -> T {
         try answer(for: endpoint)
@@ -88,7 +87,7 @@ final class HubStub: NetworkProtocol, @unchecked Sendable {
 
     private func answer<T: Decodable>(for endpoint: EndPoint) throws -> T {
         let path = endpoint.path
-        lock.withLock { paths.append(path) }
+        paths.withLock { $0.append(path) }
         let data =
             path.contains("/tree/")
             ? try JSONEncoder().encode(tree)
@@ -99,19 +98,18 @@ final class HubStub: NetworkProtocol, @unchecked Sendable {
 
 /// The fractions a download reported, collected from the `@Sendable` callback
 /// it is handed.
-final class ProgressLog: @unchecked Sendable {
-    private let lock = NSLock()
-    private var recorded: [Double] = []
+final class ProgressLog: Sendable {
+    private let recorded = LockedState<[Double]>([])
 
-    var fractions: [Double] { lock.withLock { recorded } }
+    var fractions: [Double] { recorded.withLock { $0 } }
 
     func record(_ fraction: Double) {
-        lock.withLock { recorded.append(fraction) }
+        recorded.withLock { $0.append(fraction) }
     }
 }
 
 /// A transfer that moves no bytes over a network, and remembers exactly what it was asked to do.
-final class StubTransport: @unchecked Sendable {
+final class StubTransport: Sendable {
 
     /// One recorded transfer.
     struct Call: Sendable {
@@ -131,9 +129,8 @@ final class StubTransport: @unchecked Sendable {
         case failWithoutToken
     }
 
-    private let lock = NSLock()
-    private var recorded: [Call] = []
-    private var outcomes: [Outcome]
+    private let recorded = LockedState<[Call]>([])
+    private let outcomes: [Outcome]
 
     /// - Parameter outcomes: one per call. The LAST one repeats, so a stub that
     ///   always succeeds is written as a single `.write`.
@@ -141,15 +138,15 @@ final class StubTransport: @unchecked Sendable {
         self.outcomes = outcomes
     }
 
-    var calls: [Call] { lock.withLock { recorded } }
-    var callCount: Int { lock.withLock { recorded.count } }
+    var calls: [Call] { recorded.withLock { $0 } }
+    var callCount: Int { recorded.withLock { $0.count } }
 
     var transport: ModelDownloader.Transport {
         { [self] url, destination, token, onProgress in
-            let outcome = lock.withLock { () -> Outcome? in
-                recorded.append(Call(url: url, destination: destination, token: token))
+            let outcome = recorded.withLock { calls -> Outcome? in
+                calls.append(Call(url: url, destination: destination, token: token))
                 guard !outcomes.isEmpty else { return nil }
-                return outcomes[min(recorded.count - 1, outcomes.count - 1)]
+                return outcomes[min(calls.count - 1, outcomes.count - 1)]
             }
 
             switch outcome {
@@ -456,8 +453,8 @@ struct ModelDownloadProbeTests {
         defer { try? scratch.removeScratchDir(root) }
 
         let unwritten = root
-            .appendingPathComponent("not-yet")
-            .appendingPathComponent("either")
+            .appending(path: "not-yet")
+            .appending(path: "either")
         #expect(!FileManager.default.fileExists(atPath: unwritten.path))
 
         #expect(ModelDownloadPlanner.nearestExistingAncestor(of: unwritten) == root.standardizedFileURL)
@@ -581,7 +578,7 @@ struct ModelDownloadSettingsTests {
     @Test("a missing settings file is the default policy, not an error")
     func aMissingFileIsTheDefault() throws {
         let absent = testScratchRoot
-            .appendingPathComponent("aikit-no-such-settings-\(UUID().uuidString).toml")
+            .appending(path: "aikit-no-such-settings-\(UUID().uuidString).toml")
         #expect(try ModelDownloadSettings.load(from: absent) == ModelDownloadSettings())
     }
 
@@ -591,7 +588,7 @@ struct ModelDownloadSettingsTests {
         let root = try scratch.makeScratchDir(scope: "download-settings")
         defer { try? scratch.removeScratchDir(root) }
 
-        let url = root.appendingPathComponent("providers.toml")
+        let url = root.appending(path: "providers.toml")
         try document(
             table: """
                 [models.download]

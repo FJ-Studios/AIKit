@@ -223,7 +223,7 @@ struct EndPointRouteTests {
 
     @Test("no AI route literal is written outside an Endpoints directory")
     func noRouteLiteralOutsideEndpoints() throws {
-        let sources = Self.repositoryRoot.appendingPathComponent("Sources")
+        let sources = Self.repositoryRoot.appending(path: "Sources")
         let offenders = try Self.swiftFiles(under: sources)
             .filter { !$0.path.contains("/Endpoints/") }
             .compactMap { file -> String? in

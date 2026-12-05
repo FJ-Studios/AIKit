@@ -1,12 +1,15 @@
+import CoreKit
 import Foundation
 import Testing
 
 @testable import AIKit
 
 /// Records what the adapter handed down, and answers with text or an error.
-private final class StubAgent: AgentProviding, @unchecked Sendable {
-    private(set) var prompts: [String] = []
-    private(set) var timeouts: [TimeInterval] = []
+private final class StubAgent: AgentProviding, Sendable {
+    private let seenPrompts = LockedState<[String]>([])
+    private let seenTimeouts = LockedState<[TimeInterval]>([])
+    var prompts: [String] { seenPrompts.withLock { $0 } }
+    var timeouts: [TimeInterval] { seenTimeouts.withLock { $0 } }
     let id: String
     let output: String
     let error: (any Error)?
@@ -18,8 +21,8 @@ private final class StubAgent: AgentProviding, @unchecked Sendable {
     }
 
     func run(prompt: String, timeout: TimeInterval) async throws -> String {
-        prompts.append(prompt)
-        timeouts.append(timeout)
+        seenPrompts.withLock { $0.append(prompt) }
+        seenTimeouts.withLock { $0.append(timeout) }
         if let error { throw error }
         return output
     }

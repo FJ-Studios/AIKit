@@ -1,14 +1,24 @@
 //
 #if canImport(ShellKit)
 
+    import CoreKit
+
     import Foundation
     import ShellKit
     import Testing
+
+    /// The mutable half of ``MockShellExecutor``.
+    private struct ShellState: Sendable {
+        var calls: [MockShellExecutor.Call] = []
+        var result: ShellCommandResult
+        var toThrow: (any Error)?
+    }
+
     @testable import AIKit
 
     /// Records calls and returns a canned ShellCommandResult.
-    final class MockShellExecutor: ShellExecutorProtocol, @unchecked Sendable {
-        struct Call: Equatable {
+    final class MockShellExecutor: ShellExecutorProtocol, Sendable {
+        struct Call: Equatable, Sendable {
             let args: [String]
             let cwd: String?
             let env: [String: String]?
@@ -16,12 +26,21 @@
             let stdin: Data?
         }
 
-        var calls: [Call] = []
-        var result: ShellCommandResult
-        var toThrow: (any Error)?
+        private let state: LockedState<ShellState>
+
+        var calls: [Call] { state.withLock { $0.calls } }
+        var result: ShellCommandResult {
+            get { state.withLock { $0.result } }
+            set { state.withLock { $0.result = newValue } }
+        }
+
+        var toThrow: (any Error)? {
+            get { state.withLock { $0.toThrow } }
+            set { state.withLock { $0.toThrow = newValue } }
+        }
 
         init(result: ShellCommandResult) {
-            self.result = result
+            self.state = LockedState(ShellState(result: result))
         }
 
         func run(
@@ -31,7 +50,7 @@
             timeout: TimeInterval,
             stdin: Data?
         ) async throws -> ShellCommandResult {
-            calls.append(Call(args: args, cwd: cwd, env: env, timeout: timeout, stdin: stdin))
+            state.withLock { $0.calls.append(Call(args: args, cwd: cwd, env: env, timeout: timeout, stdin: stdin)) }
             if let err = toThrow { throw err }
             return result
         }

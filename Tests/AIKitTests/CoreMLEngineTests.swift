@@ -6,7 +6,7 @@ import Testing
 struct CoreMLEngineTests {
 
     private static let directory = testScratchRoot
-        .appendingPathComponent("aikit-coreml-engine-tests", isDirectory: true)
+        .appending(path: "aikit-coreml-engine-tests", directoryHint: .isDirectory)
 
     @Test("CoreML engine has correct id and formats")
     func engineIdentity() {
@@ -26,11 +26,11 @@ struct CoreMLEngineTests {
     @Test("availableModelIDs lists the .mlmodelc bundles, sorted, ignoring other entries")
     func availableModelIDsListsBundles() throws {
         let dir = testScratchRoot
-            .appendingPathComponent("aikit-coreml-discover-\(UUID().uuidString)", isDirectory: true)
+            .appending(path: "aikit-coreml-discover-\(UUID().uuidString)", directoryHint: .isDirectory)
         defer { try? FileManager.default.removeItem(at: dir) }
         for name in ["whisper-small.mlmodelc", "ocr.mlmodelc", "notes.txt", "other.mlpackage"] {
             try FileManager.default.createDirectory(
-                at: dir.appendingPathComponent(name), withIntermediateDirectories: true)
+                at: dir.appending(path: name), withIntermediateDirectories: true)
         }
         let engine = CoreMLEngine(modelsDirectory: dir, scratchDirectory: testScratchRoot)
         #expect(engine.availableModelIDs() == ["ocr", "whisper-small"])
@@ -38,7 +38,7 @@ struct CoreMLEngineTests {
 
     @Test("availableModelIDs is empty when the directory is missing")
     func availableModelIDsMissingDirectory() {
-        let missing = Self.directory.appendingPathComponent("does-not-exist-\(UUID().uuidString)")
+        let missing = Self.directory.appending(path: "does-not-exist-\(UUID().uuidString)")
         #expect(CoreMLEngine(modelsDirectory: missing, scratchDirectory: testScratchRoot).availableModelIDs().isEmpty)
     }
 

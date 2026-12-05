@@ -53,7 +53,7 @@ struct DefaultModelRegistryTests {
         let dir = fixture.root
 
         let descriptor = sampleDescriptor()
-        let fakePath = dir.appendingPathComponent("model.gguf")
+        let fakePath = dir.appending(path: "model.gguf")
         FileManager.default.createFile(atPath: fakePath.path, contents: Data(count: 1024))
         try fixture.localStore.register(descriptor, at: fakePath)
 
@@ -76,7 +76,7 @@ struct DefaultModelRegistryTests {
         let dir = fixture.root
 
         let descriptor = sampleDescriptor()
-        let fakePath = dir.appendingPathComponent("model.gguf")
+        let fakePath = dir.appending(path: "model.gguf")
         FileManager.default.createFile(atPath: fakePath.path, contents: Data(count: 1024))
         try fixture.localStore.register(descriptor, at: fakePath)
 
@@ -100,7 +100,7 @@ struct DefaultModelRegistryTests {
         let dir = fixture.root
 
         let descriptor = sampleDescriptor()
-        let fakePath = dir.appendingPathComponent("model.gguf")
+        let fakePath = dir.appending(path: "model.gguf")
         FileManager.default.createFile(atPath: fakePath.path, contents: Data(count: 1024))
         try fixture.localStore.register(descriptor, at: fakePath)
 
@@ -164,7 +164,7 @@ struct DefaultModelRegistryTests {
         let dir = fixture.root
 
         let descriptor = sampleDescriptor()
-        let fakePath = dir.appendingPathComponent("model.gguf")
+        let fakePath = dir.appending(path: "model.gguf")
         FileManager.default.createFile(atPath: fakePath.path, contents: Data(count: 1024))
         try fixture.localStore.register(descriptor, at: fakePath)
 

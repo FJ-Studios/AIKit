@@ -1,6 +1,7 @@
 import AIKit
 import AIKitTestSupport
 import Foundation
+import ShellKit
 import Testing
 
 /// Whether this host's package graph is the one `AIKitPublicAPI.txt` was measured from — the host that declares
@@ -30,32 +31,18 @@ struct PublicSurfaceTests {
         .deletingLastPathComponent()
 
     /// Every line `scripts/public-api.sh` renders for this build.
-    private static let rendered: Result<[String], any Error> = {
-        do {
-            return .success(try runScript())
-        } catch {
-            return .failure(error)
-        }
-    }()
+    private static let rendered = Task { try await runScript() }
 
-    private static func runScript() throws -> [String] {
+    private static func runScript() async throws -> [String] {
         let script = packageRoot.appending(path: "scripts/public-api.sh")
-        let process = Process()
-        process.executableURL = URL(filePath: "/bin/bash")
-        process.arguments = [script.path]
-        process.currentDirectoryURL = packageRoot
-        let out = Pipe()
-        process.standardOutput = out
-        process.standardError = FileHandle.standardError
+        let result = try await TimedShellExecutor().run(
+            ["/bin/bash", script.path], cwd: packageRoot.path, timeout: 600)
 
-        try process.run()
-        let data = try out.fileHandleForReading.readToEnd() ?? Data()
-        process.waitUntilExit()
-
-        guard process.terminationStatus == 0 else {
-            throw SurfaceFailure.scriptFailed(status: process.terminationStatus)
+        guard result.exitCode == 0 else {
+            throw SurfaceFailure.scriptFailed(
+                status: result.exitCode, stderr: String(bytes: result.stderr, encoding: .utf8) ?? "<stderr is not UTF-8>")
         }
-        let lines = (String(data: data, encoding: .utf8) ?? "")
+        let lines = (String(bytes: result.stdout, encoding: .utf8) ?? "")
             .split(separator: "\n", omittingEmptySubsequences: true)
             .map(String.init)
         guard !lines.isEmpty else {
@@ -65,13 +52,13 @@ struct PublicSurfaceTests {
     }
 
     private enum SurfaceFailure: Error, CustomStringConvertible {
-        case scriptFailed(status: Int32)
+        case scriptFailed(status: Int32, stderr: String)
         case scriptRenderedNothing
 
         var description: String {
             switch self {
-            case .scriptFailed(let status):
-                "scripts/public-api.sh exited \(status) — see its output above"
+            case .scriptFailed(let status, let stderr):
+                "scripts/public-api.sh exited \(status):\n\(stderr)"
             case .scriptRenderedNothing:
                 "scripts/public-api.sh rendered no symbol at all, which is never right"
             }
@@ -89,8 +76,8 @@ struct PublicSurfaceTests {
     }
 
     @Test("The public symbol graph of AIKit and AIKitMLX equals AIKitPublicAPI.txt")
-    func symbolGraphEqualsAllowlist() throws {
-        let built = Set(try Self.rendered.get())
+    func symbolGraphEqualsAllowlist() async throws {
+        let built = Set(try await Self.rendered.value)
         let allowed = Set(try Self.allowlist())
 
         let added = built.subtracting(allowed).sorted()
@@ -162,8 +149,8 @@ struct PublicSurfaceTests {
         "No provider API is public",
         arguments: PublicSurfaceTests.providerAPINames
     )
-    func providerAPIsAreInternal(_ pattern: String, _ what: String) throws {
-        let paths = try Self.rendered.get().compactMap { line -> String? in
+    func providerAPIsAreInternal(_ pattern: String, _ what: String) async throws {
+        let paths = try await Self.rendered.value.compactMap { line -> String? in
             let columns = line.split(separator: "  ", omittingEmptySubsequences: true)
             return columns.count >= 3 ? String(columns[2]) : nil
         }
@@ -183,8 +170,8 @@ struct PublicSurfaceTests {
     }
 
     @Test("AIKitMLX exports its family registration and nothing else")
-    func mlxExportsOnlyItsRegistration() throws {
-        let mlx = try Self.rendered.get()
+    func mlxExportsOnlyItsRegistration() async throws {
+        let mlx = try await Self.rendered.value
             .filter { $0.hasPrefix("AIKitMLX  ") }
             .map { $0.replacingOccurrences(of: "AIKitMLX  ", with: "") }
             .sorted()

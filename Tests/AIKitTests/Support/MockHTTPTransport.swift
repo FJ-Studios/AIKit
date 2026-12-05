@@ -1,3 +1,4 @@
+import CoreKit
 import Foundation
 import NetKit
 @testable import AIKit
@@ -6,26 +7,63 @@ import NetKit
     import FoundationNetworking
 #endif
 
+/// The mutable half of ``MockHTTPTransport``.
+private struct TransportState: Sendable {
+    var status: Int = 200
+    var body: Data = Data()
+    var error: (any Error)?
+    var lines: [String] = []
+    var lineStreamError: (any Error)?
+    var timeout: TimeInterval = AIProviderEntry.defaultRequestTimeout
+    var sentRequests: [URLRequest] = []
+    var observedLineByteCap: Int?
+}
+
 /// A stub ``AIHTTPTransport``: answers with what a test configured, and records every request it was asked to send.
-final class MockHTTPTransport: AIHTTPTransport, @unchecked Sendable {
+final class MockHTTPTransport: AIHTTPTransport, Sendable {
+
+    private let state = LockedState(TransportState())
 
     /// Status `send` and `open` report. Default 200.
-    var status = 200
+    var status: Int {
+        get { state.withLock { $0.status } }
+        set { state.withLock { $0.status = newValue } }
+    }
+
     /// Body `send` answers with.
-    var body = Data()
+    var body: Data {
+        get { state.withLock { $0.body } }
+        set { state.withLock { $0.body = newValue } }
+    }
+
     /// Error `send` and `open` throw instead of answering.
-    var error: (any Error)?
+    var error: (any Error)? {
+        get { state.withLock { $0.error } }
+        set { state.withLock { $0.error = newValue } }
+    }
+
     /// Lines `open` yields, in order, when the status is 2xx.
-    var lines: [String] = []
+    var lines: [String] {
+        get { state.withLock { $0.lines } }
+        set { state.withLock { $0.lines = newValue } }
+    }
+
     /// Error the LINE STREAM finishes with, after yielding `lines`.
-    var lineStreamError: (any Error)?
+    var lineStreamError: (any Error)? {
+        get { state.withLock { $0.lineStreamError } }
+        set { state.withLock { $0.lineStreamError = newValue } }
+    }
+
     /// Seconds the transport puts on a request it builds.
-    var timeout: TimeInterval = AIProviderEntry.defaultRequestTimeout
+    var timeout: TimeInterval {
+        get { state.withLock { $0.timeout } }
+        set { state.withLock { $0.timeout = newValue } }
+    }
 
     /// Every request actually SENT, in order. Not every request built.
-    private(set) var sentRequests: [URLRequest] = []
+    var sentRequests: [URLRequest] { state.withLock { $0.sentRequests } }
     /// The byte cap `open` was called with, if it was.
-    private(set) var observedLineByteCap: Int?
+    var observedLineByteCap: Int? { state.withLock { $0.observedLineByteCap } }
 
     /// The first request sent, for a test that only sends one.
     var sentRequest: URLRequest? { sentRequests.first }
@@ -69,14 +107,16 @@ final class MockHTTPTransport: AIHTTPTransport, @unchecked Sendable {
     }
 
     func send(_ request: URLRequest) async throws -> AIHTTPReply {
-        sentRequests.append(request)
+        state.withLock { $0.sentRequests.append(request) }
         if let error { throw error }
         return AIHTTPReply(status: status, body: body)
     }
 
     func open(_ request: URLRequest, lineByteCap: Int) async throws -> AIHTTPStream {
-        sentRequests.append(request)
-        observedLineByteCap = lineByteCap
+        state.withLock {
+            $0.sentRequests.append(request)
+            $0.observedLineByteCap = lineByteCap
+        }
         if let error { throw error }
 
         guard 200..<300 ~= status else {
@@ -127,13 +167,11 @@ extension MockHTTPTransport {
 }
 
 /// Every deadline a transport factory was asked for, in order.
-final class DeadlineLog: @unchecked Sendable {
-    private(set) var deadlines: [TimeInterval] = []
-    private let lock = NSLock()
+final class DeadlineLog: Sendable {
+    private let recorded = LockedState<[TimeInterval]>([])
+    var deadlines: [TimeInterval] { recorded.withLock { $0 } }
 
     func record(_ deadline: TimeInterval) {
-        lock.lock()
-        defer { lock.unlock() }
-        deadlines.append(deadline)
+        recorded.withLock { $0.append(deadline) }
     }
 }
