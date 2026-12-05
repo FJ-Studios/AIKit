@@ -49,7 +49,7 @@ struct ClaudeSessionIndexTests {
             )
         )
 
-        let entries = ClaudeSessionIndex.scan(root: root)
+        let entries = try ClaudeSessionIndex.scan(root: root)
         #expect(entries.count == 2)
         #expect(entries.first?.jsonlPath == newer)
         #expect(entries.last?.jsonlPath == older)
@@ -71,7 +71,7 @@ struct ClaudeSessionIndexTests {
             )
         )
 
-        let entries = ClaudeSessionIndex.scan(root: root)
+        let entries = try ClaudeSessionIndex.scan(root: root)
         #expect(entries.count == 1)
         // The stored cwd wins over slug-decode fallback.
         #expect(entries.first?.cwd == "/Users/anyone/does-not-need-to-exist")
@@ -93,7 +93,7 @@ struct ClaudeSessionIndexTests {
             )
         )
 
-        let entries = ClaudeSessionIndex.scan(root: root)
+        let entries = try ClaudeSessionIndex.scan(root: root)
         #expect(entries.count == 1)
         #expect(entries.first?.firstMessageTopic?.hasPrefix("fix the flaky ballot test") == true)
     }
@@ -124,7 +124,7 @@ struct ClaudeSessionIndexTests {
             )
         )
 
-        let entries = ClaudeSessionIndex.scan(root: root, maxAge: 3_600)
+        let entries = try ClaudeSessionIndex.scan(root: root, maxAge: 3_600)
         #expect(entries.count == 1)
         #expect(entries.first?.sessionID.hasPrefix("ffff") == true)
         _ = ancient
@@ -148,13 +148,13 @@ struct ClaudeSessionIndexTests {
             )
         }
 
-        let entries = ClaudeSessionIndex.scan(root: root, limit: 3)
+        let entries = try ClaudeSessionIndex.scan(root: root, limit: 3)
         #expect(entries.count == 3)
     }
 
     @Test("scan() returns [] when root does not exist (never throws)")
-    func scanMissingRoot() {
-        let entries = ClaudeSessionIndex.scan(root: "/tmp/definitely-not-a-directory-\(UUID().uuidString)")
+    func scanMissingRoot() throws {
+        let entries = try ClaudeSessionIndex.scan(root: "/tmp/definitely-not-a-directory-\(UUID().uuidString)")
         #expect(entries.isEmpty)
     }
 

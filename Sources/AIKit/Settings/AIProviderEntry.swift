@@ -185,13 +185,13 @@ public struct AIProviderEntry: Sendable, Equatable, Codable {
     private static func decodeSeconds(
         from container: KeyedDecodingContainer<CodingKeys>
     ) throws -> TimeInterval? {
-        if let seconds = try? container.decodeIfPresent(TimeInterval.self, forKey: .requestTimeout) {
-            return seconds
+        guard container.contains(.requestTimeout) else { return nil }
+        do {
+            return try container.decodeIfPresent(TimeInterval.self, forKey: .requestTimeout)
+        } catch DecodingError.typeMismatch, DecodingError.keyNotFound {
+            // The key is there. The TOML decoder reports a whole number read as a `Double` as a missing key.
+            return try container.decodeIfPresent(Int.self, forKey: .requestTimeout).map(TimeInterval.init)
         }
-        if let whole = try container.decodeIfPresent(Int.self, forKey: .requestTimeout) {
-            return TimeInterval(whole)
-        }
-        return nil
     }
 
     /// The settings file an error should name, as the loader put it on the decoder.
@@ -284,8 +284,8 @@ public struct AICLISubprocessOptions: Sendable, Equatable, Codable {
         guard !binary.isEmpty else {
             throw AIKitError.settings(
                 file: AIProviderEntry.fileName(in: decoder),
-                entry: try? decoder.container(keyedBy: AIProviderEntry.CodingKeys.self)
-                    .decode(String.self, forKey: .id),
+                entry: try decoder.container(keyedBy: AIProviderEntry.CodingKeys.self)
+                    .decodeIfPresent(String.self, forKey: .id),
                 reason: "a cli-subprocess row names no binary to spawn"
             )
         }

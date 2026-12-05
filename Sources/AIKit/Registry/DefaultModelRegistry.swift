@@ -83,7 +83,7 @@ public final class DefaultModelRegistry: ModelRegistry, Sendable {
         let destination = try localStore.fileURL(for: id, named: file.path)
 
         let alreadyHeld: Set<String> =
-            modelStore.isVerified(fileAt: destination.url, as: file) ? [file.path] : []
+            try modelStore.isVerified(fileAt: destination.url, as: file) ? [file.path] : []
 
         let plan = await planner.plan(
             repository: info.modelId,
@@ -137,7 +137,14 @@ public final class DefaultModelRegistry: ModelRegistry, Sendable {
             $0.path.lowercased().hasSuffix(".\(weightsExtension)")
         }
 
-        if let stem = (try? VirtualPath(parsing: repository))?.last?.rawValue,
+        let name: VirtualPath
+        do {
+            name = try VirtualPath(parsing: repository)
+        } catch {
+            throw .downloadFailed("\(repository) is not a repository id: \(error.description)")
+        }
+
+        if let stem = name.last?.rawValue,
             let exact = candidates.first(where: { $0.path == "\(stem).\(weightsExtension)" }) {
             return exact
         }

@@ -26,7 +26,7 @@ struct TranscriptionProviderTests {
         }
 
         deinit {
-            try? FileManager.default.removeItem(at: url)
+            FileManager.default.discardLeftover(at: url)
         }
 
         func file(_ name: String, contents: String = "") throws -> URL {
@@ -312,7 +312,7 @@ struct TranscriptionProviderTests {
             }
             if let toThrow { throw toThrow }
             if let transcript, let stem = Self.outputStem(in: args) {
-                try? transcript.write(
+                try transcript.write(
                     to: URL(fileURLWithPath: stem + ".txt"), atomically: true, encoding: .utf8
                 )
             }
@@ -990,7 +990,7 @@ struct TranscriptionProviderTests {
             let bytes = try Data(contentsOf: try temp.wav("source.wav"))
             let staged = try CoreMLWhisperProvider.fileURL(
                     for: AIInput(kind: .audio, data: bytes), stagingIn: testScratchRoot)
-            defer { try? FileManager.default.removeItem(at: staged) }
+            defer { FileManager.default.discardLeftover(at: staged) }
             #expect(FileManager.default.fileExists(atPath: staged.path))
             #expect(try Data(contentsOf: staged) == bytes)
         }

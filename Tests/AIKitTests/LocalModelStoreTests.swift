@@ -214,7 +214,7 @@ struct LocalModelStoreTests {
     func anUnregisteredManifestIsRefused() throws {
         let scratch = TestScratch.forPackage()
         let root = try scratch.makeScratchDir(scope: "local-store-unregistered")
-        defer { try? scratch.removeScratchDir(root) }
+        defer { discardScratch(scratch, root) }
 
         let bare = try PathLayer(root: root)
         let error = #expect(throws: VirtualPathError.self) {

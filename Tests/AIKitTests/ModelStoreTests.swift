@@ -25,7 +25,7 @@ final class TestPathLayer {
     }
 
     deinit {
-        try? scratch.removeScratchDir(root)
+        discardScratch(scratch, root)
     }
 }
 
@@ -184,7 +184,7 @@ struct ModelStoreTests {
     func anUnregisteredOwnerIsRefused() throws {
         let scratch = TestScratch.forPackage()
         let root = try scratch.makeScratchDir(scope: "unregistered")
-        defer { try? scratch.removeScratchDir(root) }
+        defer { discardScratch(scratch, root) }
 
         let bare = try PathLayer(root: root)
         let store = ModelStore(paths: bare)
@@ -424,7 +424,7 @@ struct ModelStoreTests {
         )
         try FileManager.default.createSymbolicLink(at: snapshot, withDestinationURL: blob)
 
-        #expect(ModelStore.sizeOfFile(at: snapshot, using: .default) == 4096)
+        #expect(try ModelStore.sizeOfFile(at: snapshot, using: .default) == 4096)
     }
 
     @Test("A wrong hash deletes the file and throws, naming the file and both hashes")

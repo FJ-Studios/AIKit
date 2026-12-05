@@ -1,4 +1,5 @@
 import Foundation
+import Logging
 import TOMLKit
 
 #if canImport(Network)
@@ -341,14 +342,19 @@ public struct ModelDownloadPlanner: Sendable {
     /// Bytes the volume holding `url` reports available for important usage.
     public static func availableCapacity(at url: URL) -> Int64? {
         let probe = nearestExistingAncestor(of: url)
-        #if canImport(Darwin)
-        let values = try? probe.resourceValues(
-            forKeys: [.volumeAvailableCapacityForImportantUsageKey])
-        return values?.volumeAvailableCapacityForImportantUsage
-        #else
-        let values = try? probe.resourceValues(forKeys: [.volumeAvailableCapacityKey])
-        return values?.volumeAvailableCapacity.map(Int64.init)
-        #endif
+        do {
+            #if canImport(Darwin)
+            let values = try probe.resourceValues(forKeys: [.volumeAvailableCapacityForImportantUsageKey])
+            return values.volumeAvailableCapacityForImportantUsage
+            #else
+            let values = try probe.resourceValues(forKeys: [.volumeAvailableCapacityKey])
+            return values.volumeAvailableCapacity.map(Int64.init)
+            #endif
+        } catch {
+            // nil is this function's "unknown", which the plan prints as such and never counts as enough or too little.
+            Logger(label: "aikit.model-download").warning("Free space at \(probe.path) could not be read: \(error)")
+            return nil
+        }
     }
 
     /// The deepest existing directory at or above `url`.
@@ -384,7 +390,12 @@ public struct ModelDownloadPlanner: Sendable {
                 return nil
             }
             group.addTask {
-                try? await Task.sleep(for: timeout)
+                do {
+                    try await Task.sleep(for: timeout)
+                } catch {
+                    // Cancelled because the path reported first; either way this child has no report.
+                    return nil
+                }
                 return nil
             }
             var answer: ModelDownloadNetwork?

@@ -390,7 +390,7 @@ struct AIProviderRepositoryTests {
         let directory = testScratchRoot
             .appending(path: "aikit-w22-\(UUID().uuidString)", directoryHint: .isDirectory)
         try FileManager.default.createDirectory(at: directory, withIntermediateDirectories: true)
-        defer { try? FileManager.default.removeItem(at: directory) }
+        defer { FileManager.default.discardLeftover(at: directory) }
 
         let file = directory.appending(path: "providers.toml")
         try Data(Self.threeProviders.utf8).write(to: file)

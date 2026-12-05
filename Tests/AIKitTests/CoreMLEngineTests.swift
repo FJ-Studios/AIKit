@@ -27,19 +27,20 @@ struct CoreMLEngineTests {
     func availableModelIDsListsBundles() throws {
         let dir = testScratchRoot
             .appending(path: "aikit-coreml-discover-\(UUID().uuidString)", directoryHint: .isDirectory)
-        defer { try? FileManager.default.removeItem(at: dir) }
+        defer { FileManager.default.discardLeftover(at: dir) }
         for name in ["whisper-small.mlmodelc", "ocr.mlmodelc", "notes.txt", "other.mlpackage"] {
             try FileManager.default.createDirectory(
                 at: dir.appending(path: name), withIntermediateDirectories: true)
         }
         let engine = CoreMLEngine(modelsDirectory: dir, scratchDirectory: testScratchRoot)
-        #expect(engine.availableModelIDs() == ["ocr", "whisper-small"])
+        #expect(try engine.availableModelIDs() == ["ocr", "whisper-small"])
     }
 
     @Test("availableModelIDs is empty when the directory is missing")
-    func availableModelIDsMissingDirectory() {
+    func availableModelIDsMissingDirectory() throws {
         let missing = Self.directory.appending(path: "does-not-exist-\(UUID().uuidString)")
-        #expect(CoreMLEngine(modelsDirectory: missing, scratchDirectory: testScratchRoot).availableModelIDs().isEmpty)
+        let engine = CoreMLEngine(modelsDirectory: missing, scratchDirectory: testScratchRoot)
+        #expect(try engine.availableModelIDs().isEmpty)
     }
 
     @Test("Custom models directory is respected")

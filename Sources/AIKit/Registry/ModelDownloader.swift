@@ -1,5 +1,6 @@
 import CoreKit
 import Foundation
+import Logging
 
 #if canImport(FoundationNetworking)
 import FoundationNetworking
@@ -55,10 +56,13 @@ struct DownloadResumeStore: Sendable {
     }
 
     /// The stored token, or `nil` when there is none to resume from.
-    func token(for destination: URL) -> Data? {
-        let url = location(for: destination)
-        guard let data = try? Data(contentsOf: url), !data.isEmpty else { return nil }
-        return data
+    func token(for destination: URL) throws -> Data? {
+        do {
+            let data = try Data(contentsOf: location(for: destination))
+            return data.isEmpty ? nil : data
+        } catch where FileManager.isAbsence(error) {
+            return nil
+        }
     }
 
     /// Keep `token` so the next attempt can continue.
@@ -71,7 +75,7 @@ struct DownloadResumeStore: Sendable {
 
     /// Forget any token for `destination`.
     func clear(for destination: URL) {
-        try? fileManager.removeItem(at: location(for: destination))
+        fileManager.discardLeftover(at: location(for: destination))
     }
 }
 
@@ -113,7 +117,7 @@ struct ModelDownloader: Sendable {
             )
         }
 
-        guard let token = resume.token(for: target) else {
+        guard let token = try resume.token(for: target) else {
             try await attempt(url, target, nil, onProgress)
             resume.clear(for: target)
             return
@@ -140,9 +144,18 @@ struct ModelDownloader: Sendable {
             try await transport(url, target, token, onProgress)
         } catch {
             if let fresh = Self.resumeToken(from: error) {
-                try? resume.save(fresh, for: target)
+                keep(fresh, for: target)
             }
             throw error
+        }
+    }
+
+    /// Keeps a failed transfer's token. Not saving it is logged: the transfer's own error is the one to raise.
+    private func keep(_ token: Data, for target: URL) {
+        do {
+            try resume.save(token, for: target)
+        } catch {
+            Logger(label: "aikit.model-download").warning("The resume token for \(target.path) was not kept: \(error)")
         }
     }
 

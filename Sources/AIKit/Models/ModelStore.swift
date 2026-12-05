@@ -1,5 +1,6 @@
 import CoreKit
 import Foundation
+import Logging
 
 #if canImport(CryptoKit)
     import CryptoKit
@@ -272,6 +273,9 @@ public enum ModelStoreError: Error, LocalizedError, Equatable {
     /// The path layer refused to resolve a location, and why.
     case unresolvableLocation(resource: String, reason: VirtualPathError)
 
+    /// Something is on disk and could not be read, so nothing can be said about it.
+    case unreadable(resource: String, reason: String)
+
     public var errorDescription: String? {
         switch self {
         case .digestMismatch(let file, let algorithm, let expected, let actual):
@@ -294,6 +298,8 @@ public enum ModelStoreError: Error, LocalizedError, Equatable {
             """
         case .unresolvableLocation(let resource, let reason):
             "The path layer could not place \(resource): \(reason.description)"
+        case .unreadable(let resource, let reason):
+            "\(resource) is on disk and could not be read: \(reason)"
         }
     }
 }
@@ -373,7 +379,9 @@ public struct ModelStore: Sendable {
         matching expected: ModelFileDigest,
         onProgress: (@Sendable (Int64, Int64) -> Void)? = nil
     ) throws -> String {
-        let totalBytes = Self.sizeOfFile(at: url, using: fileManager) ?? 0
+        guard let totalBytes = try Self.sizeOfFile(at: url, using: fileManager) else {
+            throw ModelStoreError.fileMissing(url.lastPathComponent)
+        }
 
         switch expected {
         case .sha256:
@@ -398,14 +406,16 @@ public struct ModelStore: Sendable {
         fileAt url: URL,
         as file: ModelFile,
         onProgress: (@Sendable (Int64, Int64) -> Void)? = nil
-    ) -> Bool {
-        guard let digest = file.digest,
-            let size = Self.sizeOfFile(at: url, using: fileManager), size == file.sizeBytes,
-            let actual = try? self.digest(ofFileAt: url, matching: digest, onProgress: onProgress)
-        else {
-            return false
+    ) throws(ModelStoreError) -> Bool {
+        guard let digest = file.digest else { return false }
+        do {
+            guard let size = try Self.sizeOfFile(at: url, using: fileManager), size == file.sizeBytes else {
+                return false
+            }
+            return try self.digest(ofFileAt: url, matching: digest, onProgress: onProgress) == digest.hex
+        } catch {
+            throw ModelStoreError.unreadable(resource: file.path, reason: error.localizedDescription)
         }
-        return actual == digest.hex
     }
 
     /// A file AIKit already holds that IS `file`, or `nil`.
@@ -416,9 +426,11 @@ public struct ModelStore: Sendable {
     ) throws(ModelStoreError) -> URL? {
         guard file.digest != nil else { return nil }
 
-        return try candidates(for: file, ofRepository: id).first { candidate in
-            isVerified(fileAt: candidate, as: file, onProgress: onProgress)
+        for candidate in try candidates(for: file, ofRepository: id)
+        where try isVerified(fileAt: candidate, as: file, onProgress: onProgress) {
+            return candidate
         }
+        return nil
     }
 
     /// Bring `source` into this store at `destination` without spending the bytes twice.
@@ -451,7 +463,7 @@ public struct ModelStore: Sendable {
     ) throws {
         let url = destination.url
         guard let expected = file.digest else {
-            try? fileManager.removeItem(at: url)
+            fileManager.discardLeftover(at: url)
             throw ModelStoreError.unverifiableFile(file.path)
         }
         guard fileManager.fileExists(atPath: url.path) else {
@@ -460,7 +472,7 @@ public struct ModelStore: Sendable {
 
         let actual = try digest(ofFileAt: url, matching: expected, onProgress: onProgress)
         guard actual == expected.hex else {
-            try? fileManager.removeItem(at: url)
+            fileManager.discardLeftover(at: url)
             throw ModelStoreError.digestMismatch(
                 file: file.path,
                 algorithm: expected.algorithm,
@@ -532,9 +544,13 @@ public struct ModelStore: Sendable {
         var held: Set<String> = []
         for file in files {
             let url = try destination(for: file, ofRepository: id).url
-            guard let size = Self.sizeOfFile(at: url, using: fileManager),
-                size == file.sizeBytes, receipt.covers(file)
-            else { continue }
+            let size: Int64?
+            do {
+                size = try Self.sizeOfFile(at: url, using: fileManager)
+            } catch {
+                throw ModelStoreError.unreadable(resource: file.path, reason: error.localizedDescription)
+            }
+            guard size == file.sizeBytes, receipt.covers(file) else { continue }
             held.insert(file.path)
         }
         return held
@@ -554,32 +570,45 @@ public struct ModelStore: Sendable {
     ) throws(ModelStoreError) -> [URL] {
         var urls: [URL] = [try destination(for: file, ofRepository: id).url]
 
-        guard let relative = try? VirtualPath(parsing: file.path),
-            let folded = try? Self.folded(id),
-            let wire = try? VirtualPath(parsing: id),
-            let hubName = try? PathSegment(
+        let relative: VirtualPath
+        let folded: PathSegment
+        let wire: VirtualPath
+        let hubName: PathSegment
+        let blob: PathSegment?
+        do {
+            relative = try VirtualPath(parsing: file.path)
+            folded = try Self.folded(id)
+            wire = try VirtualPath(parsing: id)
+            hubName = try PathSegment(
                 Self.hubPrefix
-                    + id.replacingOccurrences(
-                        of: PathSeparator.posix.rawValue, with: Self.hubSeparator))
-        else {
-            return urls
+                    + id.replacingOccurrences(of: PathSeparator.posix.rawValue, with: Self.hubSeparator))
+            if case .sha256(let digest) = file.digest {
+                blob = try PathSegment(digest.lowercased())
+            } else {
+                blob = nil
+            }
+        } catch {
+            throw ModelStoreError.unresolvableLocation(resource: file.path, reason: error)
         }
 
         for library in externalLibraries {
-            if case .sha256(let digest) = file.digest, let blob = try? PathSegment(digest.lowercased()) {
+            if let blob {
                 urls.append(VirtualPath(Self.blobs, blob).fileURL(under: library))
             }
             urls.append(wire.appending(relative).fileURL(under: library))
             urls.append(VirtualPath(folded).appending(relative).fileURL(under: library))
 
             let hubRepo = VirtualPath(hubName).fileURL(under: library)
-            if case .sha256(let digest) = file.digest, let blob = try? PathSegment(digest.lowercased()) {
+            if let blob {
                 urls.append(VirtualPath(Self.blobs, blob).fileURL(under: hubRepo))
             }
             let snapshots = VirtualPath(Self.snapshots).fileURL(under: hubRepo)
-            let revisions =
-                (try? fileManager.contentsOfDirectory(
-                    at: snapshots, includingPropertiesForKeys: nil)) ?? []
+            let revisions: [URL]
+            do {
+                revisions = try fileManager.contentsIfPresent(of: snapshots)
+            } catch {
+                throw ModelStoreError.unreadable(resource: snapshots.path, reason: error.localizedDescription)
+            }
             for revision in revisions {
                 urls.append(relative.fileURL(under: revision))
             }
@@ -596,15 +625,22 @@ public struct ModelStore: Sendable {
     private static let snapshots: PathSegment = "snapshots"
 
     /// Byte count of a regular file, following a symlink.
-    static func sizeOfFile(at url: URL, using fileManager: FileManager) -> Int64? {
+    static func sizeOfFile(at url: URL, using fileManager: FileManager) throws -> Int64? {
         let resolved = url.resolvingSymlinksInPath()
-        guard let attributes = try? fileManager.attributesOfItem(atPath: resolved.path),
-            attributes[.type] as? FileAttributeType == .typeRegular,
-            let size = attributes[.size] as? Int64
+        guard let attributes = try fileManager.attributesIfPresent(atPath: resolved.path),
+            attributes[.type] as? FileAttributeType == .typeRegular
         else {
             return nil
         }
-        return size
+        return attributes[.size] as? Int64
+    }
+
+    private static func close(_ handle: FileHandle) {
+        do {
+            try handle.close()
+        } catch {
+            Logger(label: "aikit.model-store").warning("A read handle did not close: \(error)")
+        }
     }
 
     private static let chunkBytes = 4 * 1024 * 1024
@@ -617,7 +653,7 @@ public struct ModelStore: Sendable {
         consume: (Data) -> Void
     ) throws {
         let handle = try FileHandle(forReadingFrom: url.resolvingSymlinksInPath())
-        defer { try? handle.close() }
+        defer { Self.close(handle) }
 
         var hashed: Int64 = 0
         onProgress?(0, totalBytes)

@@ -103,10 +103,9 @@
 
         /// Ids of the compiled models installed in ``modelsDirectory``: each `<id>.mlmodelc` bundle's name minus the
         /// extension, sorted. Empty when the directory is missing.
-        func availableModelIDs() -> [String] {
-            let entries = (try? FileManager.default.contentsOfDirectory(
-                at: modelsDirectory, includingPropertiesForKeys: nil)) ?? []
-            return entries
+        /// - Throws: When the directory is there and cannot be read.
+        func availableModelIDs() throws -> [String] {
+            try FileManager.default.contentsIfPresent(of: modelsDirectory)
                 .filter { $0.pathExtension == "mlmodelc" }
                 .map { $0.deletingPathExtension().lastPathComponent }
                 .sorted()
@@ -500,7 +499,7 @@
 
         func loadedModels() -> [ModelIdentifier] { [] }
 
-        func availableModelIDs() -> [String] { [] }
+        func availableModelIDs() throws -> [String] { [] }
     }
 
 #endif

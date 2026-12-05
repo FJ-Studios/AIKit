@@ -349,6 +349,7 @@ AIKit  enum.case  ModelFormat.safetensors
 AIKit  enum.case  ModelStoreError.digestMismatch(file:algorithm:expected:actual:)
 AIKit  enum.case  ModelStoreError.fileMissing(_:)
 AIKit  enum.case  ModelStoreError.pathEscapesStore(_:)
+AIKit  enum.case  ModelStoreError.unreadable(resource:reason:)
 AIKit  enum.case  ModelStoreError.unresolvableLocation(resource:reason:)
 AIKit  enum.case  ModelStoreError.unverifiableFile(_:)
 AIKit  enum.case  ResponseFormat.json

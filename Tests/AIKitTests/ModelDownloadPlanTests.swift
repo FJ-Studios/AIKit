@@ -437,7 +437,7 @@ struct ModelDownloadProbeTests {
     func theFreeSpaceProbeAnswers() throws {
         let scratch = TestScratch.forPackage()
         let root = try scratch.makeScratchDir(scope: "download-plan-probe")
-        defer { try? scratch.removeScratchDir(root) }
+        defer { discardScratch(scratch, root) }
 
         let capacity = try #require(
             ModelDownloadPlanner.availableCapacity(at: root),
@@ -450,7 +450,7 @@ struct ModelDownloadProbeTests {
     func theProbeWalksUpToAnExistingAncestor() throws {
         let scratch = TestScratch.forPackage()
         let root = try scratch.makeScratchDir(scope: "download-plan-probe-missing")
-        defer { try? scratch.removeScratchDir(root) }
+        defer { discardScratch(scratch, root) }
 
         let unwritten = root
             .appending(path: "not-yet")
@@ -586,7 +586,7 @@ struct ModelDownloadSettingsTests {
     func anExistingFileIsRead() throws {
         let scratch = TestScratch.forPackage()
         let root = try scratch.makeScratchDir(scope: "download-settings")
-        defer { try? scratch.removeScratchDir(root) }
+        defer { discardScratch(scratch, root) }
 
         let url = root.appending(path: "providers.toml")
         try document(
@@ -900,7 +900,7 @@ struct ModelDownloaderResumeTests {
         let destination = try sandbox.destination("model.safetensors")
         let store = DownloadResumeStore()
 
-        #expect(store.token(for: destination.url) == nil)
+        #expect(try store.token(for: destination.url) == nil)
         #expect(
             store.location(for: destination.url).lastPathComponent
                 == "model.safetensors.\(DownloadResumeStore.tokenExtension)")
@@ -912,10 +912,10 @@ struct ModelDownloaderResumeTests {
 
         let token = Data("opaque".utf8)
         try store.save(token, for: destination.url)
-        #expect(store.token(for: destination.url) == token)
+        #expect(try store.token(for: destination.url) == token)
 
         store.clear(for: destination.url)
-        #expect(store.token(for: destination.url) == nil)
+        #expect(try store.token(for: destination.url) == nil)
     }
 
     @Test("an empty token file is no token")
@@ -924,7 +924,7 @@ struct ModelDownloaderResumeTests {
         let destination = try sandbox.destination("model.safetensors")
         let store = DownloadResumeStore()
         try store.save(Data(), for: destination.url)
-        #expect(store.token(for: destination.url) == nil)
+        #expect(try store.token(for: destination.url) == nil)
     }
 
     @Test("the resume token is read off the error URLSession throws")
@@ -955,7 +955,7 @@ struct ModelDownloaderResumeTests {
         #expect(transport.calls.count == 1)
         #expect(transport.calls[0].token == nil, "nothing was stored yet, so nothing to resume")
         #expect(
-            DownloadResumeStore().token(for: destination.url) == token,
+            try DownloadResumeStore().token(for: destination.url) == token,
             "the token the failure carried was kept"
         )
 
@@ -964,7 +964,7 @@ struct ModelDownloaderResumeTests {
         #expect(transport.calls[1].token == token)
         #expect(try Data(contentsOf: destination.url) == payload)
         #expect(
-            DownloadResumeStore().token(for: destination.url) == nil,
+            try DownloadResumeStore().token(for: destination.url) == nil,
             "a finished file has nothing left to resume"
         )
     }
@@ -986,7 +986,7 @@ struct ModelDownloaderResumeTests {
         #expect(transport.calls[0].token != nil, "the stored token was tried first")
         #expect(transport.calls[1].token == nil, "then the file was fetched from the start")
         #expect(try Data(contentsOf: destination.url) == payload)
-        #expect(DownloadResumeStore().token(for: destination.url) == nil)
+        #expect(try DownloadResumeStore().token(for: destination.url) == nil)
     }
 
     @Test("a second failure after a restart is the news, and its token is kept")
@@ -1004,7 +1004,7 @@ struct ModelDownloaderResumeTests {
             try await downloader.download(from: sourceURL, to: destination) { _ in }
         }
         #expect(transport.calls.count == 2, "exactly one restart, never a loop")
-        #expect(DownloadResumeStore().token(for: destination.url) == fresh)
+        #expect(try DownloadResumeStore().token(for: destination.url) == fresh)
     }
 
     @Test("a transfer that never fails stores nothing")
@@ -1017,7 +1017,7 @@ struct ModelDownloaderResumeTests {
         try await downloader.download(from: sourceURL, to: destination) { _ in }
         #expect(transport.calls.count == 1)
         #expect(transport.calls[0].token == nil)
-        #expect(DownloadResumeStore().token(for: destination.url) == nil)
+        #expect(try DownloadResumeStore().token(for: destination.url) == nil)
     }
 
     @Test("an interrupted registry download resumes and is verified before registration")

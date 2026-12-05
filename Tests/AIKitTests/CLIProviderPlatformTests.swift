@@ -180,7 +180,7 @@ struct CLIProviderPlatformTests {
             try FileManager.default.createDirectory(at: url, withIntermediateDirectories: true)
         }
 
-        deinit { try? FileManager.default.removeItem(at: url) }
+        deinit { FileManager.default.discardLeftover(at: url) }
 
         @discardableResult
         func file(named name: String, contents: String) throws -> URL {

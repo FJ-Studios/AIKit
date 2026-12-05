@@ -157,7 +157,7 @@ extension AIRequest {
             } catch {
                 throw TranscriptionError.audioNotStageable(error.localizedDescription)
             }
-            defer { try? fm.removeItem(at: scratch) }
+            defer { fm.discardLeftover(at: scratch) }
 
             let outputStem = scratch.appending(path: "transcript").path
             let arguments = Self.arguments(
@@ -194,7 +194,7 @@ extension AIRequest {
                 throw TranscriptionError.nonZeroExit(exitCode: result.exitCode, stderr: stderr)
             }
 
-            guard let transcript = Self.transcript(at: outputStem + ".txt", orStdout: result.stdoutString) else {
+            guard let transcript = try Self.transcript(at: outputStem + ".txt", orStdout: result.stdoutString) else {
                 logger.warning(
                     "whisper-cli produced no transcript",
                     metadata: ["provider": "\(id)", "audio": "\(staged.path)"]
@@ -238,10 +238,13 @@ extension AIRequest {
 
         /// The transcript, preferring the `.txt` the binary wrote and falling back to stdout. `nil` when neither
         /// carries a word, which the caller turns into ``TranscriptionError/emptyTranscript(_:)``.
-        static func transcript(at path: String, orStdout stdout: String) -> String? {
-            if let text = try? String(contentsOfFile: path, encoding: .utf8) {
+        static func transcript(at path: String, orStdout stdout: String) throws -> String? {
+            do {
+                let text = try String(contentsOfFile: path, encoding: .utf8)
                 let trimmed = text.trimmingCharacters(in: .whitespacesAndNewlines)
                 if !trimmed.isEmpty { return trimmed }
+            } catch where FileManager.isAbsence(error) {
+                // The binary wrote no file, so what it printed is the transcript.
             }
             let trimmedStdout = stdout.trimmingCharacters(in: .whitespacesAndNewlines)
             return trimmedStdout.isEmpty ? nil : trimmedStdout
@@ -261,7 +264,7 @@ extension AIRequest {
             /// Removes the file only when this provider is the one that wrote it.
             func cleanUp() {
                 guard temporary else { return }
-                try? FileManager.default.removeItem(atPath: path)
+                FileManager.default.discardLeftover(at: URL(filePath: path))
             }
         }
 

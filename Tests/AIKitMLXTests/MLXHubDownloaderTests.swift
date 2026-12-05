@@ -111,7 +111,11 @@ struct MLXHubDownloaderTests {
         }
 
         deinit {
-            try? scratch.removeScratchDir(base)
+            do {
+                try scratch.removeScratchDir(base)
+            } catch {
+                Issue.record("scratch not removed: \(error)")
+            }
         }
     }
 

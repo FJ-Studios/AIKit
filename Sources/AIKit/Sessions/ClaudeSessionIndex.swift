@@ -131,11 +131,14 @@ public enum ClaudeSessionIndex {
         maxAge: TimeInterval? = nil,
         limit: Int? = nil,
         now: Date = Date()
-    ) -> [AgentSessionEntry] {
+    ) throws -> [AgentSessionEntry] {
         let rootPath = root ?? defaultRoot
         let fm = FileManager.default
 
-        guard let projectDirs = try? fm.contentsOfDirectory(atPath: rootPath) else {
+        let projectDirs: [String]
+        do {
+            projectDirs = try fm.contentsOfDirectory(atPath: rootPath)
+        } catch where FileManager.isAbsence(error) {
             return []
         }
 
@@ -143,12 +146,11 @@ public enum ClaudeSessionIndex {
         for slug in projectDirs {
             let dir = "\(rootPath)/\(slug)"
             var isDir: ObjCBool = false
-            guard fm.fileExists(atPath: dir, isDirectory: &isDir), isDir.boolValue,
-                let files = try? fm.contentsOfDirectory(atPath: dir)
-            else { continue }
+            guard fm.fileExists(atPath: dir, isDirectory: &isDir), isDir.boolValue else { continue }
+            let files = try fm.contentsOfDirectory(atPath: dir)
             for file in files where file.hasSuffix(".jsonl") {
                 let path = "\(dir)/\(file)"
-                guard let entry = makeEntry(jsonlPath: path, projectSlug: slug) else { continue }
+                guard let entry = try makeEntry(jsonlPath: path, projectSlug: slug) else { continue }
                 if let maxAge, entry.ageSeconds(now: now) > maxAge { continue }
                 results.append(entry)
             }
@@ -164,10 +166,10 @@ public enum ClaudeSessionIndex {
     // MARK: - Entry construction
 
     /// Build one `AgentSessionEntry` from a jsonl transcript path.
-    /// Returns nil when the file cannot be stat'd or has no valid basename.
-    public static func makeEntry(jsonlPath: String, projectSlug: String) -> AgentSessionEntry? {
+    /// Returns nil when the file is gone or has no valid basename.
+    public static func makeEntry(jsonlPath: String, projectSlug: String) throws -> AgentSessionEntry? {
         let fm = FileManager.default
-        guard let attrs = try? fm.attributesOfItem(atPath: jsonlPath) else { return nil }
+        guard let attrs = try fm.attributesIfPresent(atPath: jsonlPath) else { return nil }
         let mtime = (attrs[.modificationDate] as? Date) ?? Date(timeIntervalSince1970: 0)
         let size = (attrs[.size] as? NSNumber)?.int64Value ?? 0
 
