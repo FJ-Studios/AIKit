@@ -1,5 +1,7 @@
 import AIKit
 import AIKitTestSupport
+import CoreKit
+import CoreKitTestSupport
 import Foundation
 import ShellKit
 import Testing
@@ -25,10 +27,7 @@ private let hostDeclaresTheWholeGraph: Bool = {
 )
 struct PublicSurfaceTests {
 
-    private static let packageRoot = URL(filePath: #filePath)
-        .deletingLastPathComponent()
-        .deletingLastPathComponent()
-        .deletingLastPathComponent()
+    private static let packageRoot = TestPackagePaths.packageRoot()
 
     /// Every line `scripts/public-api.sh` renders for this build.
     private static let rendered = Task { try await runScript() }
@@ -36,7 +35,7 @@ struct PublicSurfaceTests {
     private static func runScript() async throws -> [String] {
         let script = packageRoot.appending(path: "scripts/public-api.sh")
         let result = try await TimedShellExecutor().run(
-            ["/bin/bash", script.path], cwd: packageRoot.path, timeout: 600)
+            [[PathSeparator.posix.rawValue + "bin", "bash"].joined(separator: PathSeparator.posix.rawValue), script.path], cwd: packageRoot.path, timeout: 600)
 
         guard result.exitCode == 0 else {
             throw SurfaceFailure.scriptFailed(

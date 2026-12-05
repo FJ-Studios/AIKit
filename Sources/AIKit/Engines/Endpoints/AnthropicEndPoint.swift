@@ -55,7 +55,7 @@ enum AnthropicEndPoint: WireEndPoint {
         case .messages: "/v1/messages"
         case .countTokens: "/v1/messages/count_tokens"
         case .models: "/v1/models"
-        case .model(_, _, let id): "/v1/models/\(id)"
+        case .model(_, _, let id): RoutePath.absolute("v1", "models", id)
         }
     }
 

@@ -1,5 +1,6 @@
 import AIKitTestSupport
 import CoreKit
+import CoreKitTestSupport
 import Foundation
 import Testing
 
@@ -260,11 +261,7 @@ struct AIKitAssemblyTests {
 
     /// Every `Sources` file, as text, keyed by its repo-relative path.
     private static func sourceFiles() throws -> [(path: String, text: String)] {
-        let root = URL(filePath: #filePath)
-            .deletingLastPathComponent()
-            .deletingLastPathComponent()
-            .deletingLastPathComponent()
-            .deletingLastPathComponent()
+        let root = TestPackagePaths.packageRoot()
             .appending(path: "Sources")
 
         let enumerator = try #require(FileManager.default.enumerator(atPath: root.path))

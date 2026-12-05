@@ -17,7 +17,7 @@ import Testing
 
         @Test("run gives the child the null device as stdin")
         func runUsesNullDevice() async throws {
-            let result = try await ShellRunner.run("/bin/sh", arguments: ["-c", Self.probe])
+            let result = try await ShellRunner.run(HostBinary.sh, arguments: ["-c", Self.probe])
 
             #expect(result.exitCode == 0)
             #expect(result.stdout.contains("chardev"), "child stdin: \(result.stdout)")
@@ -30,7 +30,7 @@ import Testing
         func streamUsesNullDevice() async throws {
             let lines = LockedState<[String]>([])
 
-            let result = try await ShellRunner.stream("/bin/sh", arguments: ["-c", Self.probe]) { line in
+            let result = try await ShellRunner.stream(HostBinary.sh, arguments: ["-c", Self.probe]) { line in
                 lines.withLock { $0.append(line) }
             }
 
@@ -42,7 +42,7 @@ import Testing
 
         @Test("run leaves the child's stdin at EOF")
         func runStdinReadsEmpty() async throws {
-            let result = try await ShellRunner.run("/bin/sh", arguments: ["-c", "wc -c"])
+            let result = try await ShellRunner.run(HostBinary.sh, arguments: ["-c", "wc -c"])
 
             #expect(result.exitCode == 0)
             #expect(result.stdout.trimmingCharacters(in: .whitespacesAndNewlines) == "0")

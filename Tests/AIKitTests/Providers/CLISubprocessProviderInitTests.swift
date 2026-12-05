@@ -98,7 +98,7 @@
                 "args_template": .array([.string("exec"), .string("--model"), .string("{model}"), .string("{prompt}")]),
                 "default_model": .string("gpt-5"),
                 "model_aliases": .object(["fast": .string("gpt-5-mini"), "smart": .string("gpt-5")]),
-                "env": .object(["CODEX_HOME": .string("/tmp/codex")]),
+                "env": .object(["CODEX_HOME": .string(fixturePath("tmp", "codex"))]),
                 "cwd": .string("/workspace"),
             ]
 
@@ -108,7 +108,7 @@
             #expect(config.defaultModel == "gpt-5")
             #expect(config.modelAliases.resolve("fast") == "gpt-5-mini")
             #expect(config.modelAliases.resolve("smart") == "gpt-5")
-            #expect(config.env["CODEX_HOME"] == "/tmp/codex")
+            #expect(config.env["CODEX_HOME"] == fixturePath("tmp", "codex"))
             #expect(config.cwd == "/workspace")
         }
 
@@ -314,13 +314,13 @@
                 arguments: ["codex", "exec"],
                 executor: mock,
                 workingDirectory: "/workspace/repo",
-                environment: ["CODEX_HOME": "/tmp/cx"]
+                environment: ["CODEX_HOME": fixturePath("tmp", "cx")]
             )
 
             _ = try await provider.run(prompt: "hi", timeout: 5)
 
             #expect(mock.calls[0].cwd == "/workspace/repo")
-            #expect(mock.calls[0].env?["CODEX_HOME"] == "/tmp/cx")
+            #expect(mock.calls[0].env?["CODEX_HOME"] == fixturePath("tmp", "cx"))
         }
     }
 

@@ -50,7 +50,7 @@ struct LMStudioProviderTests {
 
         #expect(network.sentRequests.count == 1)
         let request = try #require(network.sentRequest)
-        #expect(request.url?.absoluteString == "\(fixtureServerRoot)/v1/chat/completions")
+        #expect(request.url?.absoluteString == fixtureAddress(fixtureServerRoot, "v1", "chat", "completions"))
         #expect(request.httpMethod == "POST")
         #expect(request.allHTTPHeaderFields?["Content-Type"] == "application/json")
         #expect(request.allHTTPHeaderFields?["Authorization"] == nil, "a local server takes no bearer token")
@@ -195,7 +195,7 @@ struct LMStudioProviderTests {
             }
             #expect(message.contains("Model 'qwen-2.5-coder' is not loaded"))
             #expect(
-                message.contains("\(fixtureServerRoot)/v1/chat/completions"),
+                message.contains(fixtureAddress(fixtureServerRoot, "v1", "chat", "completions")),
                 "the error names the target it came from"
             )
             #expect(
@@ -330,12 +330,12 @@ struct LMStudioProviderTests {
     @Test("a misconfigured address is a settings error, never a connection failure")
     func aBadAddressIsNotAConnectionFailure() throws {
         #expect(throws: AIKitError.self) {
-            try makeSUT(baseURL: "\(fixtureServerRoot)/v1")
+            try makeSUT(baseURL: fixtureAddress(fixtureServerRoot, "v1"))
         }
 
         let working = try makeSUT().provider
         let error = working.mapped(
-            AIKitError.invalidServerAddress(value: "\(fixtureServerRoot)/v1", reason: "it carries the path '/v1'")
+            AIKitError.invalidServerAddress(value: fixtureAddress(fixtureServerRoot, "v1"), reason: "it carries the path '/v1'")
         )
         guard case .invalidResponse(let message) = error else {
             Issue.record("Expected invalidResponse, got \(error)")
@@ -422,7 +422,7 @@ struct LMStudioModelManagementTests {
         try await provider.load(model: "devstral", contextLength: 8192, ttl: 600)
 
         let request = try #require(network.sentRequest)
-        #expect(request.url?.absoluteString == "\(fixtureServerRoot)/api/v1/models/load")
+        #expect(request.url?.absoluteString == fixtureAddress(fixtureServerRoot, "api", "v1", "models", "load"))
         #expect(request.httpMethod == "POST")
         let body = try #require(try network.sentBodyObject())
         #expect(body["model"]?.string == "devstral")
@@ -451,7 +451,7 @@ struct LMStudioModelManagementTests {
 
         try await provider.unload(model: "devstral")
 
-        #expect(network.sentRequest?.url?.absoluteString == "\(fixtureServerRoot)/api/v1/models/unload")
+        #expect(network.sentRequest?.url?.absoluteString == fixtureAddress(fixtureServerRoot, "api", "v1", "models", "unload"))
         #expect(try network.sentBodyObject()?["model"]?.string == "devstral")
     }
 
@@ -501,7 +501,7 @@ struct HTTPAIProviderErrorSurfacingTests {
                 return
             }
             #expect(message.contains("Unexpected endpoint or method. (POST /v1/v1/chat/completions)"))
-            #expect(message.contains("\(fixtureServerRoot)/v1/chat/completions"))
+            #expect(message.contains(fixtureAddress(fixtureServerRoot, "v1", "chat", "completions")))
         }
     }
 

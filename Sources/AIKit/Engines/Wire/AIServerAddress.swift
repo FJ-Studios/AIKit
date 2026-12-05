@@ -35,7 +35,7 @@ public struct AIServerAddress: Sendable, Equatable, Hashable, CustomStringConver
                 reason: "it names no host — 'http://:1234' and 'http:///v1' both reach nothing"
             )
         }
-        let leftover = components.path.trimmingCharacters(in: CharacterSet(charactersIn: "/"))
+        let leftover = components.path.trimmingCharacters(in: CharacterSet(charactersIn: RoutePath.separator))
         guard leftover.isEmpty else {
             throw .invalidServerAddress(
                 value: trimmed,

@@ -1,4 +1,6 @@
 import AIKitTestSupport
+import CoreKit
+import CoreKitTestSupport
 import Foundation
 import Testing
 
@@ -9,10 +11,7 @@ import Testing
 @Suite("Mocks are outside the AIKit product (W26)")
 struct MockProductBoundaryTests {
 
-    private static let packageRoot = URL(filePath: #filePath)
-        .deletingLastPathComponent()
-        .deletingLastPathComponent()
-        .deletingLastPathComponent()
+    private static let packageRoot = TestPackagePaths.packageRoot()
 
     /// `String(reflecting:)` yields a type's fully qualified name, so it names the module that actually declared it in
     /// THIS build — not the module the import list suggests.
@@ -48,7 +47,7 @@ struct MockProductBoundaryTests {
         var offenders: [String] = []
         for case let url as URL in enumerator where url.pathExtension == "swift" {
             let text = try String(contentsOf: url, encoding: .utf8)
-            let relative = url.path.replacingOccurrences(of: Self.packageRoot.path + "/", with: "")
+            let relative = url.path.replacingOccurrences(of: Self.packageRoot.path + PathSeparator.posix.rawValue, with: "")
             for keyword in ["class Mock", "struct Mock", "actor Mock", "enum Mock"]
             where text.contains(keyword) {
                 offenders.append("\(relative) declares a `\(keyword)…` type")

@@ -68,7 +68,7 @@ import Testing
 
         @Test("ShellRunner.run executes simple command")
         func shellRunnerRun() async throws {
-            let result = try await ShellRunner.run("/bin/echo", arguments: ["hello"])
+            let result = try await ShellRunner.run(HostBinary.echo, arguments: ["hello"])
             #expect(result.exitCode == 0)
             #expect(result.stdout.trimmingCharacters(in: .whitespacesAndNewlines) == "hello")
         }
@@ -98,7 +98,7 @@ import Testing
                 let provider = MLXVideoProvider(
                     id: "test",
                     displayName: "Test Video",
-                    pythonPath: "/usr/bin/python3",
+                    pythonPath: HostBinary.python3,
                     modelName: "wan2.1-t2v-1.3b",
 
                     scratchDirectory: testScratchRoot)

@@ -1,3 +1,4 @@
+import CoreKitTestSupport
 import Foundation
 import Testing
 import TOMLKit
@@ -23,10 +24,7 @@ struct CIScopeCoverageTests {
 
     /// The package root, from this file's own path — never a CWD, which under
     /// `swift test` is the caller's and not the package's.
-    private static let packageRoot = URL(filePath: #filePath)
-        .deletingLastPathComponent()
-        .deletingLastPathComponent()
-        .deletingLastPathComponent()
+    private static let packageRoot = TestPackagePaths.packageRoot()
 
     /// Scope names the registry declares, split into the ones a gate must run
     /// and the ones that are opt-in by their own declaration.

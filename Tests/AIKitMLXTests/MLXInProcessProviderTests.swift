@@ -255,7 +255,7 @@ struct MLXInProcessProviderTests {
         let response = try await provider.complete(request: makeRequest())
 
         #expect(response.content == "on-device")
-        #expect(response.providerID == "mlx/\(gemmaID)")
+        #expect(response.providerID == ["mlx", gemmaID].joined(separator: PathSeparator.posix.rawValue))
         #expect(response.model == gemmaID)
         #expect(response.latencyMs >= 0)
     }
@@ -267,7 +267,7 @@ struct MLXInProcessProviderTests {
             device: makeDevice(),
             loadSession: MockMLXSessionLoader().load
         )
-        #expect(provider.id == "mlx/\(gemmaID)")
+        #expect(provider.id == ["mlx", gemmaID].joined(separator: PathSeparator.posix.rawValue))
         #expect(provider.displayName == "Apple MLX — Gemma 4 4B Instruct")
         #expect(provider.capabilities.contains(.textGeneration))
         #expect(provider.capabilities.contains(.synthesis))

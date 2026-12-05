@@ -240,7 +240,7 @@ struct AIProviderRepositoryTests {
             args_template = ["-p", "--model", "{model}"]
             model_aliases = { sonnet = "fixture-sonnet-canonical" }
             cwd           = "/workspace"
-            env           = { CLAUDE_HOME = "/tmp/claude" }
+            env           = { CLAUDE_HOME = "\(fixturePath("tmp", "claude"))" }
             """
         )
 
@@ -251,7 +251,7 @@ struct AIProviderRepositoryTests {
         #expect(options.argsTemplate == ["-p", "--model", "{model}"])
         #expect(options.modelAliases["sonnet"] == "fixture-sonnet-canonical")
         #expect(options.workingDirectory == "/workspace")
-        #expect(options.environment == ["CLAUDE_HOME": "/tmp/claude"])
+        #expect(options.environment == ["CLAUDE_HOME": fixturePath("tmp", "claude")])
 
         #expect(throws: AIKitError.self) { try entry.serverAddress() }
 

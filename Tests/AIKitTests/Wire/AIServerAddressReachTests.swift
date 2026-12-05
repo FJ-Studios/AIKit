@@ -106,7 +106,7 @@ struct AIServerAddressReachTests {
     func aProviderRefusesANonRoot() throws {
         let error = #expect(throws: AIKitError.self) {
             _ = try LMStudioProvider(
-                baseURL: "\(fixtureServerRoot)/v1",
+                baseURL: fixtureAddress(fixtureServerRoot, "v1"),
                 model: "qwen",
                 transport: MockHTTPTransport.factory()
             )

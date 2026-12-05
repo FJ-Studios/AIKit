@@ -42,7 +42,7 @@ public enum AIKitMLX {
         ModelDescriptor(
             id: ModelIdentifier(provider: "mlx", modelId: entry.model),
             name: entry.model,
-            author: entry.model.split(separator: "/").first.map(String.init) ?? "unknown",
+            author: entry.model.split(separator: Character(RoutePath.separator)).first.map(String.init) ?? "unknown",
             description: "On-device MLX model \(entry.model), from settings row '\(entry.id)'",
             capabilities: [.textGeneration, .synthesis],
             format: .mlx,

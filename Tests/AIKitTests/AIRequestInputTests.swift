@@ -94,7 +94,7 @@ struct AIRequestInputTests {
 
     @Test("An input carried by URL round trips")
     func carriesURL() throws {
-        let audioURL = URL(fileURLWithPath: "/tmp/interview.wav")
+        let audioURL = URL(fileURLWithPath: fixturePath("tmp", "interview.wav"))
         let request = AIRequest(
             messages: [AIMessage(role: .user, content: "Transcribe this")],
             inputs: [AIInput(kind: .audio, url: audioURL, mimeType: "audio/wav")],
@@ -135,7 +135,7 @@ struct AIRequestInputTests {
             inputs: [
                 AIInput(kind: .image, url: imageURL, mimeType: "image/png"),
                 AIInput(kind: .image, data: bytes, mimeType: "image/png"),
-                AIInput(kind: .document, url: URL(fileURLWithPath: "/tmp/brief.pdf")),
+                AIInput(kind: .document, url: URL(fileURLWithPath: fixturePath("tmp", "brief.pdf"))),
             ],
         )
 
@@ -154,7 +154,7 @@ struct AIRequestInputTests {
         let kinds: [AIMediaKind] = [.audio, .image, .video, .document, .text]
 
         for kind in kinds {
-            let input = AIInput(kind: kind, url: URL(fileURLWithPath: "/tmp/f"))
+            let input = AIInput(kind: kind, url: URL(fileURLWithPath: fixturePath("tmp", "f")))
             #expect(try roundTrip(input).kind == kind)
         }
     }
@@ -172,7 +172,7 @@ struct AIRequestInputTests {
 
     @Test("An input encodes to a flat, stable wire shape")
     func inputWireShape() throws {
-        let input = AIInput(kind: .audio, url: URL(fileURLWithPath: "/tmp/a.wav"), mimeType: "audio/wav")
+        let input = AIInput(kind: .audio, url: URL(fileURLWithPath: fixturePath("tmp", "a.wav")), mimeType: "audio/wav")
 
         let data = try JSONCodec().encode(input)
         let json = try JSONValue(wire: data)
@@ -186,7 +186,7 @@ struct AIRequestInputTests {
 
     @Test("Outputs round trip in both forms")
     func carriesOutputs() throws {
-        let rendered = URL(fileURLWithPath: "/tmp/out.mp4")
+        let rendered = URL(fileURLWithPath: fixturePath("tmp", "out.mp4"))
         let response = AIResponse(
             content: "",
             model: "wan-2.2",
@@ -255,7 +255,7 @@ struct AIRequestInputTests {
 
     @Test("The inputs a caller attached reach the provider intact")
     func inputsReachTheProvider() async throws {
-        let audioURL = URL(fileURLWithPath: "/tmp/interview.wav")
+        let audioURL = URL(fileURLWithPath: fixturePath("tmp", "interview.wav"))
         let provider = MockAIProvider(id: "whisper", capabilities: .voiceToText)
         let request = AIRequest(
             messages: [AIMessage(role: .user, content: "Transcribe")],

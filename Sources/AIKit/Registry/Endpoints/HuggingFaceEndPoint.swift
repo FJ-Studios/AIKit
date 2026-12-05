@@ -33,9 +33,9 @@ enum HuggingFaceEndPoint: EndPoint {
         case .getModel(let id):
             "/models/\(id)"
         case .listTree(let id, let revision):
-            "/models/\(id)/tree/\(revision)"
+            RoutePath.absolute("models", id, "tree", revision)
         case .resolveFile(let id, let revision, let filename):
-            "/\(id)/resolve/\(revision)/\(filename)"
+            RoutePath.absolute(id, "resolve", revision, filename)
         }
     }
 

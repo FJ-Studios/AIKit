@@ -1,3 +1,4 @@
+import CoreKitTestSupport
 import Foundation
 import NetKit
 import Testing
@@ -238,11 +239,7 @@ struct EndPointRouteTests {
     /// The repository root, found from this file rather than from the process's
     /// working directory, which a test runner does not promise.
     static var repositoryRoot: URL {
-        URL(fileURLWithPath: #filePath)
-            .deletingLastPathComponent()
-            .deletingLastPathComponent()
-            .deletingLastPathComponent()
-            .deletingLastPathComponent()
+        TestPackagePaths.packageRoot()
     }
 
     static func swiftFiles(under directory: URL) throws -> [URL] {

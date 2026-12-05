@@ -92,7 +92,7 @@ struct MCPEngineTests {
         let engine = MCPEngine(
             id: "test-mcp",
             displayName: "Test MCP",
-            baseURL: "\(fixtureMCPServerRoot)/mcp",
+            baseURL: fixtureAddress(fixtureMCPServerRoot, "mcp"),
             networkService: mockNetwork
         )
 
@@ -151,7 +151,7 @@ struct MCPEngineTests {
     @Test("a mounted MCP server keeps its mount path, and the tool routes hang off it")
     func endPointHonoursAMountPath() throws {
         let endpoint = MCPEndPoint.toolsList(
-            server: try MCPServerLocation(validating: "\(fixtureMCPServerRoot)/mcp")
+            server: try MCPServerLocation(validating: fixtureAddress(fixtureMCPServerRoot, "mcp"))
         )
         #expect(endpoint.apiPath == "/mcp")
         #expect(try NetworkService().createRequest(endPoint: endpoint.sealed()).url?.path == "/mcp/tools/list")

@@ -551,13 +551,13 @@ struct ModelDownloadSettingsTests {
                         [models.download]
                         free_space_margin_bytes = -1
                         """),
-                file: "/tmp/providers.toml")
+                file: fixturePath("tmp", "providers.toml"))
         }
         guard case .settings(let file, let entry, let reason) = error else {
             Issue.record("expected a settings error, got \(error)")
             return
         }
-        #expect(file == "/tmp/providers.toml")
+        #expect(file == fixturePath("tmp", "providers.toml"))
         #expect(entry == "models.download")
         #expect(reason.contains("negative"))
     }

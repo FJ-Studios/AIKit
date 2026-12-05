@@ -1,4 +1,5 @@
 import CoreKit
+import CoreKitTestSupport
 import Foundation
 import Testing
 
@@ -26,10 +27,7 @@ struct FleetPackagesManifestTests {
         Requirement(identity: "tomlkit", url: "https://github.com/LebJe/TOMLKit.git", floor: "0.5.5"),
     ]
 
-    private static let packageRoot = URL(filePath: #filePath)
-        .deletingLastPathComponent()
-        .deletingLastPathComponent()
-        .deletingLastPathComponent()
+    private static let packageRoot = TestPackagePaths.packageRoot()
 
     private static func manifest() throws -> String {
         try String(contentsOf: packageRoot.appending(path: "Package.swift"), encoding: .utf8)

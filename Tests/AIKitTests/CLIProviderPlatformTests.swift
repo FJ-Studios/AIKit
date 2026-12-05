@@ -1,3 +1,4 @@
+import CoreKit
 import Foundation
 import Testing
 
@@ -78,7 +79,7 @@ struct CLIProviderPlatformTests {
 
     @Test("A path is composed from components, never interpolated")
     func urlIsComposed() {
-        let directory = URL(fileURLWithPath: "/opt/homebrew/bin")
+        let directory = URL(fileURLWithPath: HostBinary.homebrewDirectory)
         let url = HostExecutable.whisperCLI.url(in: directory)
 
         #expect(url.lastPathComponent == HostExecutable.whisperCLI.fileName)
@@ -97,10 +98,10 @@ struct CLIProviderPlatformTests {
     @Test("PATH splits on the host separator and drops empty entries")
     func searchPathsSplits() {
         let separator = SearchPathSeparator.native.rawValue
-        let raw = ["/usr/bin", "", "/opt/homebrew/bin"].joined(separator: separator)
+        let raw = [HostBinary.systemDirectory, "", HostBinary.homebrewDirectory].joined(separator: separator)
         let directories = HostExecutable.searchPaths(raw)
 
-        #expect(directories.map(\.path) == ["/usr/bin", "/opt/homebrew/bin"])
+        #expect(directories.map(\.path) == [HostBinary.systemDirectory, HostBinary.homebrewDirectory])
     }
 
     @Test("resolve finds an executable, prefers the first name, and skips a plain file")
@@ -160,8 +161,8 @@ struct CLIProviderPlatformTests {
             #expect(components.contains("share"))
             #expect(components.contains("whisper-cpp"))
             #expect(components.last == "models")
-            #expect(components.first == "/")
-            #expect(components.dropFirst().contains(where: { $0.contains("/") }) == false)
+            #expect(components.first == PathSeparator.posix.rawValue)
+            #expect(components.dropFirst().contains(where: { $0.contains(PathSeparator.posix.rawValue) }) == false)
 
             let fallback = try #require(directories.last).pathComponents
             #expect(fallback.contains(".aikit"))

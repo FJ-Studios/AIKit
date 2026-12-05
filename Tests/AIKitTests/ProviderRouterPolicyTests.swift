@@ -57,7 +57,7 @@ struct ProviderRouterPolicyTests {
         let policy = AIRoutingPolicy(capabilities: .synthesis)
 
         let audio = policy.requiredCapabilities(
-            for: request(inputs: [AIInput(kind: .audio, url: URL(fileURLWithPath: "/tmp/a.wav"))]))
+            for: request(inputs: [AIInput(kind: .audio, url: URL(fileURLWithPath: fixturePath("tmp", "a.wav")))]))
         #expect(audio.contains(.synthesis))
         #expect(audio.contains(.voiceToText))
 
@@ -65,7 +65,7 @@ struct ProviderRouterPolicyTests {
             for: request(inputs: [AIInput(kind: .image, data: Data([0x01]))]))
         #expect(image.contains(.vision))
         let video = policy.requiredCapabilities(
-            for: request(inputs: [AIInput(kind: .video, url: URL(fileURLWithPath: "/tmp/a.mp4"))]))
+            for: request(inputs: [AIInput(kind: .video, url: URL(fileURLWithPath: fixturePath("tmp", "a.mp4")))]))
         #expect(video.contains(.vision))
 
         let tooled = policy.requiredCapabilities(
@@ -90,7 +90,7 @@ struct ProviderRouterPolicyTests {
         let transcriber = ready("whisper-cli", [.textGeneration, .voiceToText])
 
         let plan = await router().candidates(
-            for: request(inputs: [AIInput(kind: .audio, url: URL(fileURLWithPath: "/tmp/a.wav"))]),
+            for: request(inputs: [AIInput(kind: .audio, url: URL(fileURLWithPath: fixturePath("tmp", "a.wav")))]),
             policy: AIRoutingPolicy(),
             providers: [textOnly, transcriber]
         )
@@ -257,7 +257,7 @@ struct ProviderRouterPolicyTests {
             ]
         )
         let plan = await router().candidates(
-            for: request(inputs: [AIInput(kind: .audio, url: URL(fileURLWithPath: "/tmp/a.wav"))]),
+            for: request(inputs: [AIInput(kind: .audio, url: URL(fileURLWithPath: fixturePath("tmp", "a.wav")))]),
             policy: policy,
             providers: [wrongCapability, tooBig, fits]
         )

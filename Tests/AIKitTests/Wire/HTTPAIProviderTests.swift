@@ -293,8 +293,8 @@ struct HTTPAIProviderFamilyTests {
         _ = try await chat.complete(request: makeFixtureRequest())
         _ = try await native.complete(request: makeFixtureRequest())
 
-        #expect(chatNetwork.sentRequest?.url?.absoluteString == "\(fixtureServerRoot)/v1/chat/completions")
-        #expect(nativeNetwork.sentRequest?.url?.absoluteString == "\(fixtureServerRoot)/api/v1/chat")
+        #expect(chatNetwork.sentRequest?.url?.absoluteString == fixtureAddress(fixtureServerRoot, "v1", "chat", "completions"))
+        #expect(nativeNetwork.sentRequest?.url?.absoluteString == fixtureAddress(fixtureServerRoot, "api", "v1", "chat"))
     }
 
     @Test("a provider names itself from its entry, and its answers carry that id")

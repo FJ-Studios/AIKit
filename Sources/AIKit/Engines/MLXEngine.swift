@@ -27,9 +27,9 @@
             if let path = pythonPath {
                 self.pythonPath = path
             } else if ShellRunner.commandExists("python3") {
-                self.pythonPath = "/usr/bin/env"
+                self.pythonPath = MLXHostPath.env
             } else {
-                self.pythonPath = "/usr/bin/python3"
+                self.pythonPath = MLXHostPath.python3
             }
             self.mlxVideoModule = "mlx_video"
         }
@@ -137,3 +137,9 @@
     }
 
 #endif
+
+/// The host executables this engine starts.
+private enum MLXHostPath {
+    static let env = RoutePath.absolute("usr", "bin", "env")
+    static let python3 = RoutePath.absolute("usr", "bin", "python3")
+}

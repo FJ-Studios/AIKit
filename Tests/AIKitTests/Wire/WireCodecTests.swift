@@ -45,7 +45,7 @@ struct WireCodecRefusalTests {
         #expect(fixture.codec.capabilities.inputKinds.isEmpty)
 
         var request = makeFixtureRequest()
-        request.inputs = [AIInput(kind: kind, url: URL(fileURLWithPath: "/tmp/sample"))]
+        request.inputs = [AIInput(kind: kind, url: URL(fileURLWithPath: fixturePath("tmp", "sample")))]
         try await expectRefusal(fixture, request: request, field: "inputs[].kind=\(kind.rawValue)")
     }
 

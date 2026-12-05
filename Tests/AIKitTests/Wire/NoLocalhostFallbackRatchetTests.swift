@@ -1,3 +1,5 @@
+import CoreKit
+import CoreKitTestSupport
 import Foundation
 import Testing
 
@@ -104,11 +106,7 @@ struct NoLocalhostFallbackRatchetTests {
     /// `Sources/`, found from this file rather than from the process's working
     /// directory, which a test runner does not promise.
     static var sourcesRoot: URL {
-        URL(fileURLWithPath: #filePath)
-            .deletingLastPathComponent()
-            .deletingLastPathComponent()
-            .deletingLastPathComponent()
-            .deletingLastPathComponent()
+        TestPackagePaths.packageRoot()
             .appending(path: "Sources")
     }
 
@@ -156,10 +154,8 @@ struct NoLocalhostFallbackRatchetTests {
 
     /// `Tests/`, found from this file rather than from the working directory.
     static var testsRoot: URL {
-        URL(fileURLWithPath: #filePath)
-            .deletingLastPathComponent()
-            .deletingLastPathComponent()
-            .deletingLastPathComponent()
+        TestPackagePaths.packageRoot()
+            .appending(path: "Tests")
     }
 
     /// The repo root — the parent of `Sources/` and `Tests/`.
@@ -177,6 +173,7 @@ struct NoLocalhostFallbackRatchetTests {
 
 /// Pulls the string literals out of Swift source, resolving escapes.
 private struct StringLiteralScanner {
+    private static let slash = Character(PathSeparator.posix.rawValue)
 
     let characters: [Character]
     var index = 0
@@ -277,7 +274,7 @@ private struct StringLiteralScanner {
         case "n": return "\n"
         case "t": return "\t"
         case "r": return "\r"
-        case "/": return "/"
+        case Self.slash: return String(Self.slash)
         default: return "\\" + String(next)
         }
     }
@@ -300,6 +297,8 @@ private struct StringLiteralScanner {
 
 /// The little state machine `codeOnly` runs.
 private struct CommentStripper {
+    private static let slash = Character(PathSeparator.posix.rawValue)
+
     enum State { case code, lineComment, blockComment, string, multilineString, rawString }
 
     let characters: [Character]
@@ -347,10 +346,10 @@ private struct CommentStripper {
             state = .rawString
             rawHashes = hashes
             take(hashes + 1, as: String(repeating: "#", count: hashes) + "\"")
-        } else if current == "/", peek(1) == "/" {
+        } else if current == Self.slash, peek(1) == Self.slash {
             state = .lineComment
             take(2, as: "  ")
-        } else if current == "/", peek(1) == "*" {
+        } else if current == Self.slash, peek(1) == "*" {
             state = .blockComment
             blockDepth = 1
             take(2, as: "  ")
@@ -373,10 +372,10 @@ private struct CommentStripper {
     }
 
     private mutating func stepBlockComment() {
-        if current == "/", peek(1) == "*" {
+        if current == Self.slash, peek(1) == "*" {
             blockDepth += 1
             take(2, as: "  ")
-        } else if current == "*", peek(1) == "/" {
+        } else if current == "*", peek(1) == Self.slash {
             blockDepth -= 1
             take(2, as: "  ")
             if blockDepth == 0 { state = .code }
@@ -509,7 +508,7 @@ struct FixtureAddressSSoTTests {
             """
             W24: the operator's LM Studio address is `fixtureServerRoot` in \
             WireFixtures.swift, and a suite that needs it interpolates that \
-            (`"\\(fixtureServerRoot)/v1/chat/completions"`) or uses \
+            (`fixtureAddress(fixtureServerRoot, "v1")`) or uses \
             `fixtureServerHostPort` for a bare host:port. If the address is \
             genuinely the SUBJECT of a new suite, declare it above with its \
             reason. Offenders: \(offenders.joined(separator: " | "))
@@ -539,7 +538,7 @@ struct FixtureAddressSSoTTests {
         }
 
         for allowed in [
-            #"let a = "\(fixtureServerRoot)/v1/chat/completions""#,
+            #"let a = fixtureAddress(fixtureServerRoot, "v1")"#,
             #"let a = "http://127.0.0.1:8080""#,
             #"// it used to be "http://127.0.0.1:1234" here"#,
         ] {

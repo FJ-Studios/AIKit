@@ -136,6 +136,8 @@ let package = Package(
             dependencies: [
                 "AIKit",
                 "AIKitTestSupport",
+                .product(name: "CoreKit", package: "CoreKit"),
+                .product(name: "CoreKitTestSupport", package: "CoreKit"),
                 .product(name: "ShellKit", package: "ShellKit", condition: .when(platforms: [.macOS, .linux])),
             ]
         ),

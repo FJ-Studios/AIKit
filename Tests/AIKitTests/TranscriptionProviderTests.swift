@@ -96,7 +96,7 @@ struct TranscriptionProviderTests {
 
     @Test("T-AIL-10 refusesWithoutVoice: a provider without voiceToText refuses an audio request")
     func refusesWithoutVoice() throws {
-        let request = Self.makeAudioRequest(url: URL(fileURLWithPath: "/tmp/does-not-need-to-exist.wav"))
+        let request = Self.makeAudioRequest(url: URL(fileURLWithPath: fixturePath("tmp", "does-not-need-to-exist.wav")))
 
         #expect(throws: AIKitError.noProviderAvailable(.voiceToText)) {
             _ = try request.audioInput(servedBy: .textGeneration)
@@ -109,7 +109,7 @@ struct TranscriptionProviderTests {
 
     @Test("A capability set that merely includes voice is enough to be served")
     func voiceAmongOtherCapabilitiesIsServed() throws {
-        let audio = URL(fileURLWithPath: "/tmp/mixed.wav")
+        let audio = URL(fileURLWithPath: fixturePath("tmp", "mixed.wav"))
         let request = Self.makeAudioRequest(url: audio)
         let resolved = try request.audioInput(servedBy: [.textGeneration, .voiceToText])
         #expect(resolved.url == audio)
@@ -117,7 +117,7 @@ struct TranscriptionProviderTests {
 
     @Test("A voice provider receives the audio the request carries")
     func voiceProviderReceivesTheAudio() throws {
-        let audio = URL(fileURLWithPath: "/tmp/meeting.wav")
+        let audio = URL(fileURLWithPath: fixturePath("tmp", "meeting.wav"))
         let request = Self.makeAudioRequest(url: audio)
 
         let resolved = try request.audioInput(servedBy: .voiceToText)
@@ -130,7 +130,7 @@ struct TranscriptionProviderTests {
     func voiceProviderWithoutAudioRefuses() {
         let imageOnly = AIRequest(
             messages: [AIMessage(role: .user, content: "Transcribe this.")],
-            inputs: [AIInput(kind: .image, url: URL(fileURLWithPath: "/tmp/frame.png"))]
+            inputs: [AIInput(kind: .image, url: URL(fileURLWithPath: fixturePath("tmp", "frame.png")))]
         )
 
         #expect(throws: AIKitError.self) {
@@ -161,19 +161,19 @@ struct TranscriptionProviderTests {
     func nonAudioMediaIsNotRefusedByTheVoiceGuard() throws {
         let imageRequest = AIRequest(
             messages: [AIMessage(role: .user, content: "Describe this.")],
-            inputs: [AIInput(kind: .image, url: URL(fileURLWithPath: "/tmp/frame.png"))]
+            inputs: [AIInput(kind: .image, url: URL(fileURLWithPath: fixturePath("tmp", "frame.png")))]
         )
         try imageRequest.rejectUnservableAudio(by: [.vision])
     }
 
     @Test("The first audio input is the one served")
     func firstAudioInputWins() throws {
-        let first = URL(fileURLWithPath: "/tmp/first.wav")
-        let second = URL(fileURLWithPath: "/tmp/second.wav")
+        let first = URL(fileURLWithPath: fixturePath("tmp", "first.wav"))
+        let second = URL(fileURLWithPath: fixturePath("tmp", "second.wav"))
         let request = AIRequest(
             messages: [AIMessage(role: .user, content: "Transcribe.")],
             inputs: [
-                AIInput(kind: .image, url: URL(fileURLWithPath: "/tmp/cover.png")),
+                AIInput(kind: .image, url: URL(fileURLWithPath: fixturePath("tmp", "cover.png"))),
                 AIInput(kind: .audio, url: first),
                 AIInput(kind: .audio, url: second),
             ]
@@ -224,12 +224,12 @@ struct TranscriptionProviderTests {
 
     @Test("A request carrying audio survives a Codable round trip")
     func audioRequestRoundTrips() throws {
-        let request = Self.makeAudioRequest(url: URL(fileURLWithPath: "/tmp/round.wav"))
+        let request = Self.makeAudioRequest(url: URL(fileURLWithPath: fixturePath("tmp", "round.wav")))
         let decoded = try JSONCodec().decode(
             AIRequest.self, from: try JSONCodec().encode(request)
         )
         #expect(decoded.inputs == request.inputs)
-        #expect(try decoded.audioInput(servedBy: .voiceToText).url == URL(fileURLWithPath: "/tmp/round.wav"))
+        #expect(try decoded.audioInput(servedBy: .voiceToText).url == URL(fileURLWithPath: fixturePath("tmp", "round.wav")))
     }
 }
 
@@ -390,13 +390,13 @@ struct TranscriptionProviderTests {
         @Test("The argument list names the weights, the language, the audio and the output")
         func argumentList() {
             let args = WhisperCLIProvider.arguments(
-                binaryPath: "/opt/homebrew/bin/whisper-cli",
+                binaryPath: HostBinary.whisper,
                 weights: "/models/ggml-large-v3-turbo.bin",
                 language: "fr",
-                audioPath: "/tmp/talk.wav",
-                outputStem: "/tmp/scratch/transcript"
+                audioPath: fixturePath("tmp", "talk.wav"),
+                outputStem: fixturePath("tmp", "scratch", "transcript")
             )
-            #expect(args.first == "/opt/homebrew/bin/whisper-cli")
+            #expect(args.first == HostBinary.whisper)
             #expect(args.contains("--output-txt"))
             #expect(args.contains("--no-prints"))
             #expect(!args.contains("--no-gpu"))
@@ -407,8 +407,8 @@ struct TranscriptionProviderTests {
             }
             #expect(value(after: "--model") == "/models/ggml-large-v3-turbo.bin")
             #expect(value(after: "--language") == "fr")
-            #expect(value(after: "--file") == "/tmp/talk.wav")
-            #expect(value(after: "--output-file") == "/tmp/scratch/transcript")
+            #expect(value(after: "--file") == fixturePath("tmp", "talk.wav"))
+            #expect(value(after: "--output-file") == fixturePath("tmp", "scratch", "transcript"))
             #expect(value(after: "--output-file")?.hasSuffix(".txt") == false)
         }
 
@@ -873,7 +873,7 @@ struct TranscriptionProviderTests {
         func pathEntriesHandlesAnEmptyPath() {
             #expect(WhisperCLIProvider.pathEntries(nil).isEmpty)
             #expect(WhisperCLIProvider.pathEntries("").isEmpty)
-            #expect(WhisperCLIProvider.pathEntries("/usr/bin::/opt/homebrew/bin") == ["/usr/bin", "/opt/homebrew/bin"])
+            #expect(WhisperCLIProvider.pathEntries([HostBinary.systemDirectory, "", HostBinary.homebrewDirectory].joined(separator: ":")) == [HostBinary.systemDirectory, HostBinary.homebrewDirectory])
         }
     }
 

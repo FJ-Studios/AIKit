@@ -138,7 +138,7 @@ struct AgentProviderAdapterTests {
         let adapter = makeSUT(agent: agent)
         let request = AIRequest(
             messages: [AIMessage(role: .user, content: "Transcribe this.")],
-            inputs: [AIInput(kind: .audio, url: URL(fileURLWithPath: "/tmp/take.wav"), mimeType: "audio/wav")]
+            inputs: [AIInput(kind: .audio, url: URL(fileURLWithPath: fixturePath("tmp", "take.wav")), mimeType: "audio/wav")]
         )
 
         await #expect(throws: AIKitError.self) {

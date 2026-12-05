@@ -180,7 +180,7 @@ struct MCPServerLocation: Sendable, Equatable {
         self.host = host
         self.port = components.port
         var path = components.path
-        while path.hasSuffix("/") { path.removeLast() }
+        while path.hasSuffix(RoutePath.separator) { path.removeLast() }
         self.mountPath = path
     }
 

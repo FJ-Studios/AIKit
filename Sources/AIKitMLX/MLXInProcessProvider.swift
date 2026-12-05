@@ -83,7 +83,7 @@ actor MLXInProcessProvider: AIProvider {
     ) {
         self.model = model
         self.device = device
-        self.id = id ?? "mlx/\(model.id.modelId)"
+        self.id = id ?? RoutePath.joined("mlx", model.id.modelId)
         self.displayName = displayName ?? "Apple MLX — \(model.name)"
         self.capabilities = capabilities
         self.loadSession =

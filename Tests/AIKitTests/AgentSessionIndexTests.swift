@@ -33,7 +33,7 @@ struct ClaudeSessionIndexTests {
             FakeSession(
                 slug: "-tmp-project-a",
                 sessionID: "aaaaaaaa-1111-1111-1111-111111111111",
-                cwd: "/tmp/project-a",
+                cwd: fixturePath("tmp", "project-a"),
                 userMessage: "first task from A",
                 mtime: Date(timeIntervalSinceNow: -3_600)
             )
@@ -43,7 +43,7 @@ struct ClaudeSessionIndexTests {
             FakeSession(
                 slug: "-tmp-project-b",
                 sessionID: "bbbbbbbb-2222-2222-2222-222222222222",
-                cwd: "/tmp/project-b",
+                cwd: fixturePath("tmp", "project-b"),
                 userMessage: "second task from B",
                 mtime: Date(timeIntervalSinceNow: -60)
             )
@@ -65,7 +65,7 @@ struct ClaudeSessionIndexTests {
             FakeSession(
                 slug: "-nonsense-slug-that-cannot-decode",
                 sessionID: "cccccccc-3333-3333-3333-333333333333",
-                cwd: "/Users/anyone/does-not-need-to-exist",
+                cwd: fixturePath("Users", "anyone", "does-not-need-to-exist"),
                 userMessage: "hello",
                 mtime: Date()
             )
@@ -87,7 +87,7 @@ struct ClaudeSessionIndexTests {
             FakeSession(
                 slug: "-tmp-topic",
                 sessionID: "dddddddd-4444-4444-4444-444444444444",
-                cwd: "/tmp/topic",
+                cwd: fixturePath("tmp", "topic"),
                 userMessage: "fix the flaky ballot test\nsecond line ignored",
                 mtime: Date()
             )
@@ -108,7 +108,7 @@ struct ClaudeSessionIndexTests {
             FakeSession(
                 slug: "-tmp-ancient",
                 sessionID: "eeeeeeee-5555-5555-5555-555555555555",
-                cwd: "/tmp/ancient",
+                cwd: fixturePath("tmp", "ancient"),
                 userMessage: "old work",
                 mtime: Date(timeIntervalSinceNow: -7 * 86_400)
             )
@@ -118,7 +118,7 @@ struct ClaudeSessionIndexTests {
             FakeSession(
                 slug: "-tmp-fresh",
                 sessionID: "ffffffff-6666-6666-6666-666666666666",
-                cwd: "/tmp/fresh",
+                cwd: fixturePath("tmp", "fresh"),
                 userMessage: "new work",
                 mtime: Date(timeIntervalSinceNow: -60)
             )
@@ -141,7 +141,7 @@ struct ClaudeSessionIndexTests {
                 FakeSession(
                     slug: "-tmp-batch-\(i)",
                     sessionID: "batch\(i)aa-0000-0000-0000-000000000000",
-                    cwd: "/tmp/batch-\(i)",
+                    cwd: fixturePath("tmp", "batch-\(i)"),
                     userMessage: "task \(i)",
                     mtime: Date(timeIntervalSinceNow: -Double(i * 60))
                 )
@@ -154,7 +154,7 @@ struct ClaudeSessionIndexTests {
 
     @Test("scan() returns [] when root does not exist (never throws)")
     func scanMissingRoot() throws {
-        let entries = try ClaudeSessionIndex.scan(root: "/tmp/definitely-not-a-directory-\(UUID().uuidString)")
+        let entries = try ClaudeSessionIndex.scan(root: fixturePath("tmp", "definitely-not-a-directory-\(UUID().uuidString)"))
         #expect(entries.isEmpty)
     }
 
