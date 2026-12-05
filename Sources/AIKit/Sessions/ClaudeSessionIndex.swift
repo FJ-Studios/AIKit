@@ -110,7 +110,7 @@ public enum ClaudeSessionIndex {
 
     /// Default projects root (`~/.claude/projects`).
     public static var defaultRoot: String {
-        FileManager.default.homeDirectoryForCurrentUser
+        URL.homeDirectory
             .appending(path: ".claude")
             .appending(path: "projects")
             .path(percentEncoded: false)

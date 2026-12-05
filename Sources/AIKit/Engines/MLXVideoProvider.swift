@@ -143,7 +143,7 @@
             let pythonCmd = pythonPath
 
             return AsyncThrowingStream { continuation in
-                Task {
+                let task = Task {
                     do {
                         let result = try await ShellRunner.stream(
                             pythonCmd,
@@ -167,6 +167,7 @@
                         continuation.finish(throwing: error)
                     }
                 }
+                continuation.onTermination = { _ in task.cancel() }
             }
         }
     }
