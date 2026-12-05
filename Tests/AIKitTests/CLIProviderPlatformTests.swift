@@ -175,7 +175,7 @@ struct CLIProviderPlatformTests {
         let url: URL
 
         init() throws {
-            url = URL(fileURLWithPath: NSTemporaryDirectory())
+            url = testScratchRoot
                 .appending(path: "aikit-w25-\(UUID().uuidString)", directoryHint: .isDirectory)
             try FileManager.default.createDirectory(at: url, withIntermediateDirectories: true)
         }

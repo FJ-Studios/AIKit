@@ -11,6 +11,8 @@ import Foundation
 public enum AIKitNode: String, VirtualNodeNaming {
     /// Model weights, manifests and verification receipts.
     case models
+    /// Short-lived files: staged audio and generated output.
+    case scratch
 }
 
 /// The manifest ``LocalModelStore`` keeps: every model this device downloaded.
@@ -117,6 +119,15 @@ public struct ModelVerificationReceipt: VirtualDocumentOwning {
     }
 }
 
+/// The directory AIKit stages short-lived files in; the host mounts ``AIKitNode/scratch`` where it wants them.
+public struct AIKitScratchDirectory: VirtualPathOwning {
+    public static let placement = VirtualPlacement(node: AIKitNode.scratch, name: "staging")
+
+    public init() {}
+
+    public func location() throws(VirtualPathError) -> VirtualPath { .empty }
+}
+
 /// What a host registers to let AIKit resolve its own locations.
 public enum AIKitPaths {
 
@@ -128,6 +139,7 @@ public enum AIKitPaths {
         ModelRepositoryDirectory.self,
         ModelRepositoryFile.self,
         ModelVerificationReceipt.self,
+        AIKitScratchDirectory.self,
     ]
 
     /// The node vocabulary AIKit declares, for a host composing the whole tree through `VirtualNodeRegistry`.

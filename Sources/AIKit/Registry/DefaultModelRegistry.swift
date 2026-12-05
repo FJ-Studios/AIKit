@@ -2,7 +2,7 @@ import CoreKit
 import Foundation
 
 /// Production model registry combining local storage, HuggingFace search, and download.
-public final class DefaultModelRegistry: ModelRegistry, @unchecked Sendable {
+public final class DefaultModelRegistry: ModelRegistry, Sendable {
     private let localStore: LocalModelStore
     private let modelStore: ModelStore
     private let planner: ModelDownloadPlanner

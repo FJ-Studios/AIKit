@@ -71,7 +71,7 @@ let package = Package(
     ] + mlxProducts,
     dependencies: [
         .package(url: "https://github.com/obyw-one/NetKit.git", from: "3.1.0"),
-        .package(url: "https://github.com/obyw-one/CoreKit.git", from: "0.16.0"),
+        .package(url: "https://github.com/obyw-one/CoreKit.git", from: "0.18.0"),
         // swift-log — the three CLI providers log their attempts and fallbacks.
         .package(url: "https://github.com/apple/swift-log.git", from: "1.0.0"),
         .package(url: "https://github.com/shikki-io/ShellKit", from: "0.6.0"),
@@ -98,6 +98,7 @@ let package = Package(
             name: "AIKitTestSupport",
             dependencies: [
                 "AIKit",
+                .product(name: "CoreKit", package: "CoreKit"),
                 .product(name: "Logging", package: "swift-log"),
             ]
         ),
@@ -106,7 +107,10 @@ let package = Package(
         ),
         .testTarget(
             name: "AIKitLiveTests",
-            dependencies: ["AIKit"]
+            dependencies: [
+                "AIKit",
+                .product(name: "CoreKitTestSupport", package: "CoreKit"),
+            ]
         ),
         .testTarget(
             name: "AIKitTests",

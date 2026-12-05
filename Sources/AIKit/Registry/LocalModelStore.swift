@@ -31,7 +31,7 @@ public struct LocalModel: Sendable, Codable, Equatable {
 }
 
 /// The manifest of what this device downloaded, and where each model sits.
-public final class LocalModelStore: @unchecked Sendable {
+public final class LocalModelStore: Sendable {
 
     /// The injected resolver. Prod and tests differ by its root and by nothing
     /// else (CoreKit BR-RP-03).
@@ -40,13 +40,15 @@ public final class LocalModelStore: @unchecked Sendable {
     /// CoreKit's typed document store over ``LocalModelManifest``.
     private let manifest: OwnedResourceStore<[LocalModel]>
 
-    private let fileManager: FileManager
+    private var fileManager: FileManager { .default }
+
+    /// Serialises each read-modify-write of the manifest.
+    private let writes = LockedState(())
 
     /// - Parameter paths: the injected path layer. It must have AIKit's owners
     public init(paths: any PathResolving) throws(VirtualPathError) {
         self.paths = paths
         self.manifest = try OwnedResourceStore(LocalModelManifest(), paths: paths)
-        self.fileManager = FileManager.default
     }
 
     /// Where the manifest is, resolved. For a diagnostic that prints it.
@@ -78,36 +80,40 @@ public final class LocalModelStore: @unchecked Sendable {
 
     /// Record a downloaded model in the manifest.
     public func register(_ descriptor: ModelDescriptor, at path: URL) throws {
-        var models = try loadManifest()
+        try writes.withLock { _ in
+            var models = try loadManifest()
 
-        // Replace if already present
-        models.removeAll { $0.descriptor.id == descriptor.id }
+            // Replace if already present
+            models.removeAll { $0.descriptor.id == descriptor.id }
 
-        let sizeOnDisk = fileSizeAt(path)
-        let local = LocalModel(
-            descriptor: descriptor,
-            localPath: path,
-            downloadedAt: Date(),
-            sizeOnDisk: sizeOnDisk
-        )
-        models.append(local)
-        try saveManifest(models)
+            let sizeOnDisk = fileSizeAt(path)
+            let local = LocalModel(
+                descriptor: descriptor,
+                localPath: path,
+                downloadedAt: Date(),
+                sizeOnDisk: sizeOnDisk
+            )
+            models.append(local)
+            try saveManifest(models)
+        }
     }
 
     /// Delete a local model from disk and manifest.
     public func delete(_ id: ModelIdentifier) throws {
-        var models = try loadManifest()
-        guard let index = models.firstIndex(where: { $0.descriptor.id == id }) else {
-            throw AIKitError.modelNotFound(id)
-        }
+        try writes.withLock { _ in
+            var models = try loadManifest()
+            guard let index = models.firstIndex(where: { $0.descriptor.id == id }) else {
+                throw AIKitError.modelNotFound(id)
+            }
 
-        let localPath = models[index].localPath
-        if fileManager.fileExists(atPath: localPath.path) {
-            try fileManager.removeItem(at: localPath)
-        }
+            let localPath = models[index].localPath
+            if fileManager.fileExists(atPath: localPath.path) {
+                try fileManager.removeItem(at: localPath)
+            }
 
-        models.remove(at: index)
-        try saveManifest(models)
+            models.remove(at: index)
+            try saveManifest(models)
+        }
     }
 
     /// Total disk usage of all downloaded models.

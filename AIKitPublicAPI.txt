@@ -225,6 +225,7 @@ AIKit  enum.case  AIKitError.streamLineTooLong(cap:target:)
 AIKit  enum.case  AIKitError.streamingNotSupported
 AIKit  enum.case  AIKitError.unsupported(field:family:)
 AIKit  enum.case  AIKitNode.models
+AIKit  enum.case  AIKitNode.scratch
 AIKit  enum.case  AIMediaKind.audio
 AIKit  enum.case  AIMediaKind.document
 AIKit  enum.case  AIMediaKind.image
@@ -457,6 +458,7 @@ AIKit  init  AIInput.init(kind:source:mimeType:)
 AIKit  init  AIInput.init(kind:url:mimeType:)
 AIKit  init  AIKitAssembly.init(settings:factory:source:mockProvider:)
 AIKit  init  AIKitNode.init(rawValue:)
+AIKit  init  AIKitScratchDirectory.init()
 AIKit  init  AILocalModelPlacement.init(model:device:)
 AIKit  init  AIMediaKind.init(from:)
 AIKit  init  AIMediaKind.init(rawValue:)
@@ -603,6 +605,7 @@ AIKit  method  AIInput.compactJSON()
 AIKit  method  AIInput.prettyJSON()
 AIKit  method  AIKitAssembly.assemble(container:environment:)
 AIKit  method  AIKitNode.hash(into:)
+AIKit  method  AIKitScratchDirectory.location()
 AIKit  method  AIMediaKind.compactJSON()
 AIKit  method  AIMediaKind.encode(to:)
 AIKit  method  AIMediaKind.hash(into:)
@@ -1225,6 +1228,7 @@ AIKit  struct  AICapabilities
 AIKit  struct  AIChunk
 AIKit  struct  AIInput
 AIKit  struct  AIKitAssembly
+AIKit  struct  AIKitScratchDirectory
 AIKit  struct  AILocalModelPlacement
 AIKit  struct  AIMessage
 AIKit  struct  AIOutput
@@ -1331,6 +1335,7 @@ AIKit  type.property  AICapabilities.voiceToText
 AIKit  type.property  AIKitNode.mount
 AIKit  type.property  AIKitPaths.nodes
 AIKit  type.property  AIKitPaths.owners
+AIKit  type.property  AIKitScratchDirectory.placement
 AIKit  type.property  AIProviderEntry.defaultRequestTimeout
 AIKit  type.property  AIProviderEntry.defaultStreamLineByteCap
 AIKit  type.property  AIProviderFamily.httpFamilies

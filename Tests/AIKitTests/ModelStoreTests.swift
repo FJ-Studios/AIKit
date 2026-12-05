@@ -213,8 +213,9 @@ struct ModelStoreTests {
             #expect(paths.layer.registry.contains(owner), "\(owner) is not in the tree")
         }
         #expect(
-            paths.layer.registry.entries(on: AIKitNode.models).count == AIKitPaths.owners.count
+            paths.layer.registry.entries(on: AIKitNode.models).count == AIKitPaths.owners.count - 1
         )
+        #expect(paths.layer.registry.entries(on: AIKitNode.scratch).count == 1)
     }
 
     @Test("An external library is declared as components, so it renders on every platform")

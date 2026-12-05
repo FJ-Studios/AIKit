@@ -6,7 +6,7 @@ private let endpointLogger = Logger(label: "aikit.endpoints.mcp")
 
 /// Generic MCP (Model Context Protocol) client engine.
 /// Connects to any MCP server exposing tools — Koharu, LM Studio MCP, custom servers.
-final class MCPEngine: RuntimeEngine, @unchecked Sendable {
+final class MCPEngine: RuntimeEngine, Sendable {
     let id: String
     let displayName: String
     let supportedFormats: [ModelFormat] = [.api]

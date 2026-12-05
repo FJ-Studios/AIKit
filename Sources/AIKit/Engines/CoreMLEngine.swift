@@ -1,23 +1,26 @@
 #if canImport(CoreML)
     import AVFoundation
+    import CoreKit
     import CoreML
     import Foundation
 
     /// Runtime engine for CoreML compiled models (.mlmodel/.mlpackage). Best for vision tasks on Neural Engine (ANE):
     /// OCR, layout detection, inpainting.
-    final class CoreMLEngine: RuntimeEngine, @unchecked Sendable {
+    final class CoreMLEngine: RuntimeEngine, Sendable {
         let id = "coreml"
         let displayName = "Apple CoreML"
         let supportedFormats: [ModelFormat] = [.coreml]
 
         /// Directory containing .mlmodelc files.
         let modelsDirectory: URL
+        private let scratchDirectory: URL
 
         /// Currently loaded model identifiers.
-        private var _loadedModels: [ModelIdentifier] = []
+        private let loaded = LockedState<[ModelIdentifier]>([])
 
         /// - Parameter modelsDirectory: Where compiled models live. Injected, never
-        init(modelsDirectory: URL) {
+        init(modelsDirectory: URL, scratchDirectory: URL) {
+            self.scratchDirectory = scratchDirectory
             self.modelsDirectory = modelsDirectory
         }
 
@@ -35,7 +38,8 @@
                     displayName: "\(displayName) — \(descriptor.name)",
                     capabilities: descriptor.capabilities.union(.voiceToText),
                     modelName: descriptor.id.modelId,
-                    model: model
+                    model: model,
+                    scratchDirectory: scratchDirectory
                 )
             } else {
                 provider = CoreMLProvider(
@@ -46,19 +50,17 @@
                 )
             }
 
-            if !_loadedModels.contains(descriptor.id) {
-                _loadedModels.append(descriptor.id)
-            }
+            loaded.withLock { if !$0.contains(descriptor.id) { $0.append(descriptor.id) } }
 
             return provider
         }
 
         func unloadModel(_ id: ModelIdentifier) async throws {
-            _loadedModels.removeAll { $0 == id }
+            loaded.withLock { $0.removeAll { $0 == id } }
         }
 
         func loadedModels() -> [ModelIdentifier] {
-            _loadedModels
+            loaded.withLock { $0 }
         }
 
         /// Whether a descriptor asks for transcription.
@@ -123,12 +125,13 @@
     }
 
     /// AIProvider that wraps a loaded CoreML model for inference.
-    struct CoreMLProvider: AIProvider, @unchecked Sendable {
+    struct CoreMLProvider: AIProvider, Sendable {
         let id: String
         let displayName: String
         let capabilities: AICapabilities
 
-        private let model: MLModel
+        /// `MLModel` carries no `Sendable` annotation; the reference is immutable and only used to predict.
+        nonisolated(unsafe) private let model: MLModel
 
         init(id: String, displayName: String, capabilities: AICapabilities, model: MLModel) {
             self.id = id
@@ -150,7 +153,7 @@
                 throw AIKitError.requestFailed("No user message found for CoreML inference")
             }
 
-            let input = try MLDictionaryFeatureProvider(dictionary: ["text": prompt as NSString])
+            let input = try MLDictionaryFeatureProvider(dictionary: ["text": prompt])
             let output = try await model.prediction(from: input)
 
             var resultText = ""
@@ -176,7 +179,7 @@
     }
 
     /// Transcribes the audio an `AIRequest` carries through a Core ML model.
-    struct CoreMLWhisperProvider: AIProvider, @unchecked Sendable {
+    struct CoreMLWhisperProvider: AIProvider, Sendable {
         let id: String
         let displayName: String
         let capabilities: AICapabilities
@@ -185,20 +188,24 @@
         static let sampleRate: Double = 16_000
 
         private let modelName: String
-        private let model: MLModel
+        /// `MLModel` carries no `Sendable` annotation; the reference is immutable and only used to predict.
+        nonisolated(unsafe) private let model: MLModel
+        private let scratchDirectory: URL
 
         init(
             id: String,
             displayName: String,
             capabilities: AICapabilities,
             modelName: String,
-            model: MLModel
+            model: MLModel,
+            scratchDirectory: URL
         ) {
             self.id = id
             self.displayName = displayName
             self.capabilities = capabilities
             self.modelName = modelName
             self.model = model
+            self.scratchDirectory = scratchDirectory
         }
 
         var status: AIProviderStatus {
@@ -209,7 +216,7 @@
             let audio = try request.audioInput(servedBy: capabilities)
             let startTime = ContinuousClock.now
 
-            let url = try Self.fileURL(for: audio)
+            let url = try Self.fileURL(for: audio, stagingIn: scratchDirectory)
             let input = try Self.featureProvider(
                 for: model.modelDescription.inputDescriptionsByName,
                 audioURL: url
@@ -238,7 +245,7 @@
         }
 
         /// The audio input as a readable local file.
-        static func fileURL(for audio: AIInput) throws -> URL {
+        static func fileURL(for audio: AIInput, stagingIn directory: URL) throws -> URL {
             switch audio.source {
             case .url(let url):
                 guard url.isFileURL else {
@@ -255,9 +262,9 @@
                 guard !data.isEmpty else {
                     throw AIKitError.requestFailed("The request carries 0 bytes of audio")
                 }
-                let url = URL(fileURLWithPath: NSTemporaryDirectory())
-                    .appending(path: "aikit-coreml-voice-\(UUID().uuidString).wav")
+                let url = directory.appending(path: "aikit-coreml-voice-\(UUID().uuidString).wav")
                 do {
+                    try FileManager.default.createDirectory(at: directory, withIntermediateDirectories: true)
                     try data.write(to: url)
                 } catch {
                     throw AIKitError.requestFailed(
@@ -468,15 +475,17 @@
 
 #else
 
+    import CoreKit
+
     import Foundation
 
     /// Linux stub — CoreML is not available outside Apple platforms.
-    final class CoreMLEngine: RuntimeEngine, @unchecked Sendable {
+    final class CoreMLEngine: RuntimeEngine, Sendable {
         let id = "coreml"
         let displayName = "Apple CoreML"
         let supportedFormats: [ModelFormat] = [.coreml]
 
-        init(modelsDirectory: URL) {}
+        init(modelsDirectory: URL, scratchDirectory: URL) {}
 
         var isAvailable: Bool { false }
 

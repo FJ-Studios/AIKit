@@ -1,26 +1,29 @@
 #if os(macOS)
+    import CoreKit
     import Foundation
     import NetKit
 
     /// Runtime engine for Apple MLX models. Supports LLM (GGUF/MLX), video generation (mlx-video), and audio
     /// (mlx-audio). Uses shell-out to Python mlx packages initially, with path to Swift-native via MLX Swift bindings.
-    final class MLXEngine: RuntimeEngine, @unchecked Sendable {
+    final class MLXEngine: RuntimeEngine, Sendable {
         let id = "mlx"
         let displayName = "Apple MLX"
         let supportedFormats: [ModelFormat] = [.mlx, .gguf]
 
         /// Path to Python binary. Auto-detected or user-configured.
         private let pythonPath: String
+        private let scratchDirectory: URL
         /// Where `mlx_lm.server` listens, as settings say.
         private let serverAddress: AIServerAddress
         /// Python module for video generation.
         private let mlxVideoModule: String
         /// Currently loaded model identifiers.
-        private var _loadedModels: [ModelIdentifier] = []
+        private let loaded = LockedState<[ModelIdentifier]>([])
 
         /// - Parameters:
-        init(serverAddress: AIServerAddress, pythonPath: String? = nil) {
+        init(serverAddress: AIServerAddress, scratchDirectory: URL, pythonPath: String? = nil) {
             self.serverAddress = serverAddress
+            self.scratchDirectory = scratchDirectory
             if let path = pythonPath {
                 self.pythonPath = path
             } else if ShellRunner.commandExists("python3") {
@@ -69,7 +72,8 @@
                     id: "\(id)/\(descriptor.id.modelId)",
                     displayName: "\(displayName) — \(descriptor.name)",
                     pythonPath: pythonPath,
-                    modelName: descriptor.id.modelId
+                    modelName: descriptor.id.modelId,
+                    scratchDirectory: scratchDirectory
                 )
             } else if descriptor.domain == .llm
                 || descriptor.capabilities.contains(.textGeneration)
@@ -91,33 +95,33 @@
                 )
             }
 
-            if !_loadedModels.contains(descriptor.id) {
-                _loadedModels.append(descriptor.id)
-            }
+            loaded.withLock { if !$0.contains(descriptor.id) { $0.append(descriptor.id) } }
 
             return provider
         }
 
         func unloadModel(_ id: ModelIdentifier) async throws {
-            _loadedModels.removeAll { $0 == id }
+            loaded.withLock { $0.removeAll { $0 == id } }
         }
 
         func loadedModels() -> [ModelIdentifier] {
-            _loadedModels
+            loaded.withLock { $0 }
         }
     }
 
 #else
 
+    import CoreKit
+
     import Foundation
 
     /// Linux stub — MLX is not available outside Apple platforms.
-    final class MLXEngine: RuntimeEngine, @unchecked Sendable {
+    final class MLXEngine: RuntimeEngine, Sendable {
         let id = "mlx"
         let displayName = "Apple MLX"
         let supportedFormats: [ModelFormat] = [.mlx, .gguf]
 
-        init(pythonPath: String? = nil) {}
+        init(serverAddress: AIServerAddress, scratchDirectory: URL, pythonPath: String? = nil) {}
 
         var isAvailable: Bool { false }
 

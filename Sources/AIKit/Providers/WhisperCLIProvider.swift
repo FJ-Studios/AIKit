@@ -87,6 +87,7 @@ extension AIRequest {
 
         /// Absolute path to the GGML weights, e.g. `ggml-large-v3-turbo.bin`.
         let weightsPath: String
+        private let scratchDirectory: URL
 
         /// BCP-47 language code, or `"auto"` to let the model detect it.
         let language: String
@@ -103,6 +104,7 @@ extension AIRequest {
             displayName: String = "Whisper (whisper.cpp)",
             binaryPath: String,
             weightsPath: String,
+            scratchDirectory: URL,
             language: String = "auto",
             timeout: TimeInterval = 600,
             executor: any ShellExecutorProtocol = TimedShellExecutor(),
@@ -112,6 +114,7 @@ extension AIRequest {
             self.displayName = displayName
             self.binaryPath = binaryPath
             self.weightsPath = weightsPath
+            self.scratchDirectory = scratchDirectory
             self.language = language
             self.timeout = timeout
             self.executor = executor
@@ -144,10 +147,10 @@ extension AIRequest {
                 throw TranscriptionError.weightsNotFound(weights)
             }
 
-            let staged = try Self.stage(audio)
+            let staged = try Self.stage(audio, in: scratchDirectory)
             defer { staged.cleanUp() }
 
-            let scratch = URL(fileURLWithPath: NSTemporaryDirectory())
+            let scratch = scratchDirectory
                 .appending(path: "aikit-whisper-\(UUID().uuidString)", directoryHint: .isDirectory)
             do {
                 try fm.createDirectory(at: scratch, withIntermediateDirectories: true)
@@ -263,7 +266,7 @@ extension AIRequest {
         }
 
         /// Resolves an `AIInput` to a readable local path.
-        static func stage(_ audio: AIInput) throws -> StagedAudio {
+        static func stage(_ audio: AIInput, in directory: URL) throws -> StagedAudio {
             switch audio.source {
             case .url(let url):
                 guard url.isFileURL else {
@@ -281,8 +284,9 @@ extension AIRequest {
                     throw TranscriptionError.audioNotReadable("the request carries 0 bytes of audio")
                 }
                 let name = "aikit-whisper-\(UUID().uuidString).\(Self.fileExtension(for: audio.mimeType))"
-                let url = URL(fileURLWithPath: NSTemporaryDirectory()).appending(path: name)
+                let url = directory.appending(path: name)
                 do {
+                    try FileManager.default.createDirectory(at: directory, withIntermediateDirectories: true)
                     try data.write(to: url)
                 } catch {
                     throw TranscriptionError.audioNotStageable(error.localizedDescription)
@@ -368,7 +372,9 @@ extension AIRequest {
         }
 
         private static func expandingTilde(_ path: String) -> String {
-            (path as NSString).expandingTildeInPath
+            path == "~" || path.hasPrefix("~/")
+                ? URL.homeDirectory.appending(path: String(path.dropFirst(2))).path
+                : path
         }
     }
 

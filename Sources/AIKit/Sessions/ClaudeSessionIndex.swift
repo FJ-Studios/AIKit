@@ -171,7 +171,7 @@ public enum ClaudeSessionIndex {
         let mtime = (attrs[.modificationDate] as? Date) ?? Date(timeIntervalSince1970: 0)
         let size = (attrs[.size] as? NSNumber)?.int64Value ?? 0
 
-        let basename = (jsonlPath as NSString).lastPathComponent
+        let basename = URL(filePath: jsonlPath).lastPathComponent
         guard basename.hasSuffix(".jsonl") else { return nil }
         let sessionID = String(basename.dropLast(".jsonl".count))
         guard !sessionID.isEmpty else { return nil }
@@ -258,7 +258,7 @@ public enum ClaudeSessionIndex {
     }
 
     private static func joinPath(_ a: String, _ b: String) -> String {
-        (a as NSString).appendingPathComponent(b)
+        URL(filePath: a).appending(path: b).path
     }
 
     // MARK: - Header probe

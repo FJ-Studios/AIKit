@@ -387,7 +387,7 @@ struct AIProviderRepositoryTests {
 
     @Test("it loads the document the host points it at, and names the path when it cannot")
     func itLoadsTheHostsFile() async throws {
-        let directory = URL(fileURLWithPath: NSTemporaryDirectory())
+        let directory = testScratchRoot
             .appending(path: "aikit-w22-\(UUID().uuidString)", directoryHint: .isDirectory)
         try FileManager.default.createDirectory(at: directory, withIntermediateDirectories: true)
         defer { try? FileManager.default.removeItem(at: directory) }

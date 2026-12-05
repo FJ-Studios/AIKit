@@ -1,8 +1,9 @@
+import CoreKit
 import Foundation
 import NetKit
 
 /// Discovers what an OpenAI-compatible server serves, and builds a provider per model.
-final class OpenAICompatibleEngine: RuntimeEngine, @unchecked Sendable {
+final class OpenAICompatibleEngine: RuntimeEngine, Sendable {
     let id: String
     let displayName: String
     let supportedFormats: [ModelFormat]
@@ -12,7 +13,7 @@ final class OpenAICompatibleEngine: RuntimeEngine, @unchecked Sendable {
     private let apiKey: String?
     /// The ONE transport: discovery sends on it, and so does every provider this engine builds.
     private let transport: any AIHTTPTransport
-    private var _loadedModels: [ModelIdentifier] = []
+    private let loaded = LockedState<[ModelIdentifier]>([])
 
     /// - Throws: ``AIKitError/invalidServerAddress(value:reason:)`` when
     init(
@@ -72,18 +73,16 @@ final class OpenAICompatibleEngine: RuntimeEngine, @unchecked Sendable {
             displayName: "\(displayName) — \(descriptor.name)",
             capabilities: descriptor.capabilities
         )
-        if !_loadedModels.contains(descriptor.id) {
-            _loadedModels.append(descriptor.id)
-        }
+        loaded.withLock { if !$0.contains(descriptor.id) { $0.append(descriptor.id) } }
         return provider
     }
 
     func unloadModel(_ id: ModelIdentifier) async throws {
-        _loadedModels.removeAll { $0 == id }
+        loaded.withLock { $0.removeAll { $0 == id } }
     }
 
     func loadedModels() -> [ModelIdentifier] {
-        _loadedModels
+        loaded.withLock { $0 }
     }
 
     // MARK: - Heuristics

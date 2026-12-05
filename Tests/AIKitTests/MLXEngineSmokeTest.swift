@@ -44,7 +44,7 @@ struct MLXEngineSmokeTest {
     #if canImport(Darwin) && arch(arm64)
         @Test("loadModel LLM domain returns provider with mlx/ id prefix")
         func loadModelLLMDomainProviderIdPrefix() async throws {
-            let engine = MLXEngine(serverAddress: try makeFixtureMLXAddress())
+            let engine = MLXEngine(serverAddress: try makeFixtureMLXAddress(), scratchDirectory: testScratchRoot)
             let descriptor = smallLLMDescriptor()
 
             let provider = try await engine.loadModel(descriptor)
@@ -56,7 +56,7 @@ struct MLXEngineSmokeTest {
 
         @Test("loadModel LLM domain returns provider advertising synthesis capability")
         func loadModelLLMDomainAdvertisesSynthesis() async throws {
-            let engine = MLXEngine(serverAddress: try makeFixtureMLXAddress())
+            let engine = MLXEngine(serverAddress: try makeFixtureMLXAddress(), scratchDirectory: testScratchRoot)
             let descriptor = smallLLMDescriptor()
 
             let provider = try await engine.loadModel(descriptor)
@@ -71,7 +71,7 @@ struct MLXEngineSmokeTest {
 
         @Test("loadModel registers model in loadedModels")
         func loadModelRegistersInLoadedModels() async throws {
-            let engine = MLXEngine(serverAddress: try makeFixtureMLXAddress())
+            let engine = MLXEngine(serverAddress: try makeFixtureMLXAddress(), scratchDirectory: testScratchRoot)
             let descriptor = smallLLMDescriptor()
 
             _ = try await engine.loadModel(descriptor)
@@ -84,7 +84,7 @@ struct MLXEngineSmokeTest {
 
         @Test("ProviderRouter routeSmart synthesis fast-path selects MLX provider")
         func routeSmartSynthesisFastPathSelectsMLX() async throws {
-            let engine = MLXEngine(serverAddress: try makeFixtureMLXAddress())
+            let engine = MLXEngine(serverAddress: try makeFixtureMLXAddress(), scratchDirectory: testScratchRoot)
             let descriptor = smallLLMDescriptor()
             let mlxProvider = try await engine.loadModel(descriptor)
 
@@ -113,7 +113,7 @@ struct MLXEngineSmokeTest {
 
         @Test("MLXEngine detectCapabilities advertises synthesis on Apple Silicon")
         func detectCapabilitiesIncludesSynthesis() throws {
-            let engine = MLXEngine(serverAddress: try makeFixtureMLXAddress())
+            let engine = MLXEngine(serverAddress: try makeFixtureMLXAddress(), scratchDirectory: testScratchRoot)
             let caps = engine.detectCapabilities()
             if ShellRunner.commandExists("python3") {
                 #expect(caps.contains(.synthesis))

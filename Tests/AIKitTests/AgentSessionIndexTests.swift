@@ -257,7 +257,7 @@ struct ClaudeSessionIndexTests {
 
     /// Create a fresh temp directory to act as `~/.claude/projects`.
     private func makeTempProjectsRoot() throws -> String {
-        let path = NSTemporaryDirectory() + "csi-\(UUID().uuidString)"
+        let path = testScratchRoot.appending(path: "csi-\(UUID().uuidString)").path
         try FileManager.default.createDirectory(atPath: path, withIntermediateDirectories: true)
         return path
     }

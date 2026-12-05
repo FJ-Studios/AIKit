@@ -1,3 +1,4 @@
+import CoreKitTestSupport
 import Foundation
 import Testing
 
@@ -30,7 +31,8 @@ struct MLXEngineLiveSmokeTests {
                 serverAddress: try AIServerAddress(
                     validating: ProcessInfo.processInfo.environment["MLX_LM_BASE_URL"]
                         ?? "http://127.0.0.1:8080"
-                )
+                ),
+                scratchDirectory: TestScratch.forPackage().scratchRoot(scope: "aikit-live")
             )
             let descriptor = smallLLMDescriptor()
 

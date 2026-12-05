@@ -205,7 +205,7 @@ struct ModelDownloadPlanSpaceAndNetworkTests {
 
     /// Any directory: the stated probe ignores it. Not a literal path — the value is irrelevant to these suites and
     /// inventing one would read as if it were not.
-    private var anyDirectory: URL { URL(fileURLWithPath: NSTemporaryDirectory()) }
+    private var anyDirectory: URL { testScratchRoot }
 
     @Test("a download that does not fit is refused, naming both figures")
     func insufficientSpaceIsRefusedWithTheFigures() async throws {
@@ -580,7 +580,7 @@ struct ModelDownloadSettingsTests {
 
     @Test("a missing settings file is the default policy, not an error")
     func aMissingFileIsTheDefault() throws {
-        let absent = URL(fileURLWithPath: NSTemporaryDirectory())
+        let absent = testScratchRoot
             .appendingPathComponent("aikit-no-such-settings-\(UUID().uuidString).toml")
         #expect(try ModelDownloadSettings.load(from: absent) == ModelDownloadSettings())
     }

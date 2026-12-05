@@ -11,7 +11,7 @@ import Testing
 
         @Test("MLX engine has correct id and formats")
         func engineIdentity() throws {
-            let engine = MLXEngine(serverAddress: try makeFixtureMLXAddress())
+            let engine = MLXEngine(serverAddress: try makeFixtureMLXAddress(), scratchDirectory: testScratchRoot)
             #expect(engine.id == "mlx")
             #expect(engine.displayName == "Apple MLX")
             #expect(engine.supportedFormats == [.mlx, .gguf])
@@ -20,13 +20,13 @@ import Testing
         #if canImport(Darwin) && arch(arm64)
             @Test("isAvailable returns true on Apple Silicon")
             func availableOnAppleSilicon() throws {
-                let engine = MLXEngine(serverAddress: try makeFixtureMLXAddress())
+                let engine = MLXEngine(serverAddress: try makeFixtureMLXAddress(), scratchDirectory: testScratchRoot)
                 #expect(engine.isAvailable)
             }
         #else
             @Test("isAvailable returns false on non-Apple-Silicon")
             func unavailableOffPlatform() throws {
-                let engine = MLXEngine(serverAddress: try makeFixtureMLXAddress())
+                let engine = MLXEngine(serverAddress: try makeFixtureMLXAddress(), scratchDirectory: testScratchRoot)
                 #expect(!engine.isAvailable)
             }
         #endif
@@ -99,8 +99,9 @@ import Testing
                     id: "test",
                     displayName: "Test Video",
                     pythonPath: "/usr/bin/python3",
-                    modelName: "wan2.1-t2v-1.3b"
-                )
+                    modelName: "wan2.1-t2v-1.3b",
+
+                    scratchDirectory: testScratchRoot)
                 #expect(provider.capabilities.contains(.videoGeneration))
                 #expect(provider.capabilities.contains(.vision))
             #endif
@@ -108,7 +109,7 @@ import Testing
 
         @Test("Loaded models starts empty")
         func loadedModelsEmpty() throws {
-            let engine = MLXEngine(serverAddress: try makeFixtureMLXAddress())
+            let engine = MLXEngine(serverAddress: try makeFixtureMLXAddress(), scratchDirectory: testScratchRoot)
             #expect(engine.loadedModels().isEmpty)
         }
 
@@ -126,7 +127,7 @@ import Testing
         #if canImport(Darwin) && arch(arm64)
             @Test("loadModel LLM domain returns provider advertising synthesis")
             func loadModelLLMDomain() async throws {
-                let engine = MLXEngine(serverAddress: try makeFixtureMLXAddress())
+                let engine = MLXEngine(serverAddress: try makeFixtureMLXAddress(), scratchDirectory: testScratchRoot)
                 let descriptor = ModelDescriptor(
                     id: ModelIdentifier(provider: "mlx", modelId: "llama-3.2-3b-instruct-4bit"),
                     name: "Llama 3.2 3B Instruct 4bit",
@@ -150,7 +151,7 @@ import Testing
 
             @Test("detectCapabilities includes synthesis on arm64")
             func detectCapabilitiesIncludesSynthesis() throws {
-                let engine = MLXEngine(serverAddress: try makeFixtureMLXAddress())
+                let engine = MLXEngine(serverAddress: try makeFixtureMLXAddress(), scratchDirectory: testScratchRoot)
                 let caps = engine.detectCapabilities()
                 if ShellRunner.commandExists("python3") {
                     #expect(caps.contains(.synthesis))

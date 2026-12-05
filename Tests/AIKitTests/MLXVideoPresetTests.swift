@@ -171,6 +171,7 @@ struct MLXVideoPresetTests {
                 displayName: "Test",
                 pythonPath: "/nonexistent/python3",
                 modelName: "wan2.1-t2v-1.3b",
+                scratchDirectory: testScratchRoot,
                 defaultOptions: VideoGenerationOptions(
                     preset: MLXVideoPreset(resolution: .uhd4K, frameRate: .fps240)
                 ),
@@ -195,6 +196,7 @@ struct MLXVideoPresetTests {
                 displayName: "Test",
                 pythonPath: "/nonexistent/python3",
                 modelName: "wan2.1-t2v-1.3b",
+                scratchDirectory: testScratchRoot,
                 defaultOptions: VideoGenerationOptions(preset: preset),
                 device: DeviceCapability(deviceClass: .macM1, totalRAMGB: 16, availableRAMGB: 12)
             )
@@ -228,6 +230,7 @@ struct MLXVideoPresetTests {
                 displayName: "Test",
                 pythonPath: "/nonexistent/python3",
                 modelName: "wan2.1-t2v-1.3b",
+                scratchDirectory: testScratchRoot,
                 defaultOptions: VideoGenerationOptions(
                     preset: MLXVideoPreset(resolution: .hd720, frameRate: .fps24)
                 ),
@@ -251,6 +254,7 @@ struct MLXVideoPresetTests {
                 displayName: "Test",
                 pythonPath: "/nonexistent/python3",
                 modelName: "wan2.1-t2v-1.3b",
+                scratchDirectory: testScratchRoot,
                 device: DeviceCapability(deviceClass: .macM6, totalRAMGB: 64, availableRAMGB: 48)
             )
             let request = AIRequest(messages: [AIMessage(role: .assistant, content: "not a prompt")])

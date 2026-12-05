@@ -19,7 +19,7 @@ struct TranscriptionProviderTests {
         let url: URL
 
         init() throws {
-            url = URL(fileURLWithPath: NSTemporaryDirectory())
+            url = testScratchRoot
                 .appendingPathComponent("aikit-w6-\(UUID().uuidString)", isDirectory: true)
             try FileManager.default.createDirectory(at: url, withIntermediateDirectories: true)
         }
@@ -29,7 +29,7 @@ struct TranscriptionProviderTests {
         }
 
         func file(_ name: String, contents: String = "") throws -> URL {
-            let path = url.appendingPathComponent(name)
+            let path = url.appending(path: name)
             try contents.write(to: path, atomically: true, encoding: .utf8)
             return path
         }
@@ -37,7 +37,7 @@ struct TranscriptionProviderTests {
         /// An executable stand-in for `whisper-cli`. Never run: it exists so
         /// `isExecutableFile` is satisfied by a real file rather than mocked.
         func executable(_ name: String) throws -> URL {
-            let path = url.appendingPathComponent(name)
+            let path = url.appending(path: name)
             try "#!/bin/sh\nexit 0\n".write(to: path, atomically: true, encoding: .utf8)
             try FileManager.default.setAttributes([.posixPermissions: 0o755], ofItemAtPath: path.path)
             return path
@@ -72,7 +72,7 @@ struct TranscriptionProviderTests {
             append32(dataBytes)
             bytes.append(Data(count: dataBytes))
 
-            let path = url.appendingPathComponent(name)
+            let path = url.appending(path: name)
             try bytes.write(to: path)
             return path
         }
@@ -321,6 +321,7 @@ struct TranscriptionProviderTests {
             let provider = WhisperCLIProvider(
                 binaryPath: binaryFile.path,
                 weightsPath: weights.path,
+                scratchDirectory: testScratchRoot,
                 language: language,
                 timeout: timeout,
                 executor: binary
@@ -596,9 +597,9 @@ struct TranscriptionProviderTests {
             let temp = try Temp()
             let weights = try temp.file("ggml-small.bin", contents: "w")
             let binary = StubWhisperCLI()
-            let absent = temp.url.appendingPathComponent("absent-whisper").path
+            let absent = temp.url.appending(path: "absent-whisper").path
             let provider = WhisperCLIProvider(
-                binaryPath: absent, weightsPath: weights.path, executor: binary
+                binaryPath: absent, weightsPath: weights.path, scratchDirectory: testScratchRoot, executor: binary
             )
             let audio = try temp.wav("speech.wav")
 
@@ -614,10 +615,10 @@ struct TranscriptionProviderTests {
         func missingWeightsAreNamed() async throws {
             let temp = try Temp()
             let binaryFile = try temp.executable("whisper-cli")
-            let absent = temp.url.appendingPathComponent("ggml-absent.bin")
+            let absent = temp.url.appending(path: "ggml-absent.bin")
             let binary = StubWhisperCLI()
             let provider = WhisperCLIProvider(
-                binaryPath: binaryFile.path, weightsPath: absent.path, executor: binary
+                binaryPath: binaryFile.path, weightsPath: absent.path, scratchDirectory: testScratchRoot, executor: binary
             )
             let audio = try temp.wav("speech.wav")
 
@@ -649,7 +650,7 @@ struct TranscriptionProviderTests {
         func absentAudioFileIsRefused() async throws {
             let temp = try Temp()
             let sut = try Self.makeSUT(in: temp)
-            let absent = temp.url.appendingPathComponent("never-written.wav")
+            let absent = temp.url.appending(path: "never-written.wav")
 
             await #expect(
                 throws: WhisperCLIProvider.TranscriptionError.audioNotReadable("no file at \(absent.path)")
@@ -750,15 +751,17 @@ struct TranscriptionProviderTests {
             #expect(await sut.provider.status == .ready)
 
             let noBinary = WhisperCLIProvider(
-                binaryPath: temp.url.appendingPathComponent("absent").path,
-                weightsPath: sut.weights.path
-            )
+                binaryPath: temp.url.appending(path: "absent").path,
+                weightsPath: sut.weights.path,
+
+                scratchDirectory: testScratchRoot)
             #expect(await noBinary.status == .unavailable)
 
             let noWeights = WhisperCLIProvider(
                 binaryPath: sut.provider.binaryPath,
-                weightsPath: temp.url.appendingPathComponent("absent.bin").path
-            )
+                weightsPath: temp.url.appending(path: "absent.bin").path,
+
+                scratchDirectory: testScratchRoot)
             #expect(await noWeights.status == .unavailable)
         }
 
@@ -766,9 +769,10 @@ struct TranscriptionProviderTests {
         func unavailableProviderIsNotRouted() async throws {
             let temp = try Temp()
             let provider = WhisperCLIProvider(
-                binaryPath: temp.url.appendingPathComponent("absent").path,
-                weightsPath: temp.url.appendingPathComponent("absent.bin").path
-            )
+                binaryPath: temp.url.appending(path: "absent").path,
+                weightsPath: temp.url.appending(path: "absent.bin").path,
+
+                scratchDirectory: testScratchRoot)
             let router = ProviderRouter(providers: [provider])
             #expect(await router.route(capabilities: .voiceToText) == nil)
         }
@@ -883,7 +887,7 @@ struct TranscriptionProviderTests {
         @Test("Loading voice weights that are not there names the model, not the domain")
         func loadingAbsentVoiceWeightsThrows() async throws {
             let temp = try Temp()
-            let engine = CoreMLEngine(modelsDirectory: temp.url)
+            let engine = CoreMLEngine(modelsDirectory: temp.url, scratchDirectory: testScratchRoot)
             let descriptor = Self.makeDescriptor()
 
             await #expect(throws: AIKitError.modelNotFound(descriptor.id)) {
@@ -895,7 +899,7 @@ struct TranscriptionProviderTests {
         @Test("Voice weights are resolved from the models directory in preference order")
         func voiceWeightsResolvedInPreferenceOrder() throws {
             let temp = try Temp()
-            let engine = CoreMLEngine(modelsDirectory: temp.url)
+            let engine = CoreMLEngine(modelsDirectory: temp.url, scratchDirectory: testScratchRoot)
             #expect(engine.resolveVoiceWeights() == nil)
 
             let base = try temp.file("whisper-base.mlmodelc", contents: "m")
@@ -919,7 +923,8 @@ struct TranscriptionProviderTests {
         func fileURLIsUsedInPlace() throws {
             let temp = try Temp()
             let audio = try temp.wav("speech.wav")
-            #expect(try CoreMLWhisperProvider.fileURL(for: AIInput(kind: .audio, url: audio)) == audio)
+            #expect(try CoreMLWhisperProvider.fileURL(
+                    for: AIInput(kind: .audio, url: audio), stagingIn: testScratchRoot) == audio)
         }
 
         @Test("A remote URL and an absent file are both refused")
@@ -927,16 +932,19 @@ struct TranscriptionProviderTests {
             let temp = try Temp()
             #expect(throws: AIKitError.self) {
                 _ = try CoreMLWhisperProvider.fileURL(
-                    for: AIInput(kind: .audio, url: URL(string: "https://example.com/a.wav")!)
+                    for: AIInput(kind: .audio, url: URL(string: "https://example.com/a.wav")!),
+                    stagingIn: testScratchRoot
                 )
             }
             #expect(throws: AIKitError.self) {
                 _ = try CoreMLWhisperProvider.fileURL(
-                    for: AIInput(kind: .audio, url: temp.url.appendingPathComponent("absent.wav"))
+                    for: AIInput(kind: .audio, url: temp.url.appending(path: "absent.wav")),
+                    stagingIn: testScratchRoot
                 )
             }
             #expect(throws: AIKitError.self) {
-                _ = try CoreMLWhisperProvider.fileURL(for: AIInput(kind: .audio, data: Data()))
+                _ = try CoreMLWhisperProvider.fileURL(
+                    for: AIInput(kind: .audio, data: Data()), stagingIn: testScratchRoot)
             }
         }
 
@@ -944,7 +952,8 @@ struct TranscriptionProviderTests {
         func dataIsStagedAsAFile() throws {
             let temp = try Temp()
             let bytes = try Data(contentsOf: try temp.wav("source.wav"))
-            let staged = try CoreMLWhisperProvider.fileURL(for: AIInput(kind: .audio, data: bytes))
+            let staged = try CoreMLWhisperProvider.fileURL(
+                    for: AIInput(kind: .audio, data: bytes), stagingIn: testScratchRoot)
             defer { try? FileManager.default.removeItem(at: staged) }
             #expect(FileManager.default.fileExists(atPath: staged.path))
             #expect(try Data(contentsOf: staged) == bytes)

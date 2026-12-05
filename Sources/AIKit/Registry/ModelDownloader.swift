@@ -189,7 +189,7 @@ struct ModelDownloader: Sendable {
 
 // MARK: - URLSession Delegate
 
-private final class DownloadDelegate: NSObject, URLSessionDownloadDelegate, @unchecked Sendable {
+private final class DownloadDelegate: NSObject, URLSessionDownloadDelegate, Sendable {
     private let onProgress: @Sendable (DownloadProgress) -> Void
 
     init(onProgress: @Sendable @escaping (DownloadProgress) -> Void) {

@@ -1,4 +1,5 @@
 import AIKit
+import CoreKit
 import Foundation
 import Logging
 
@@ -17,27 +18,37 @@ private actor MockUsageAnnouncement {
 }
 
 /// Configurable mock AI provider with call tracking and canned responses.
-public final class MockAIProvider: AIProvider, @unchecked Sendable {
+public final class MockAIProvider: AIProvider, Sendable {
+    private struct Calls: Sendable {
+        var responseIndex = 0
+        var completeCount = 0
+        var streamCount = 0
+        var requests: [AIRequest] = []
+        var failure: (any Error)?
+    }
+
     public let id: String
     public let displayName: String
     public let capabilities: AICapabilities
     private let _status: AIProviderStatus
-    private var cannedResponses: [AIResponse]
-    private var responseIndex: Int = 0
-    private var _completeCallCount: Int = 0
-    private var _streamCallCount: Int = 0
-    private var _receivedRequests: [AIRequest] = []
-    public var shouldThrow: Error?
+    private let cannedResponses: [AIResponse]
+    private let calls = LockedState(Calls())
 
-    public var completeCallCount: Int { _completeCallCount }
-    public var streamCallCount: Int { _streamCallCount }
+    /// When set, every request throws it.
+    public var shouldThrow: (any Error)? {
+        get { calls.withLock { $0.failure } }
+        set { calls.withLock { $0.failure = newValue } }
+    }
+
+    public var completeCallCount: Int { calls.withLock { $0.completeCount } }
+    public var streamCallCount: Int { calls.withLock { $0.streamCount } }
 
     /// Every request this mock was asked to serve, in order. Lets a test prove that what the caller put in a request —
     /// an audio input, a system prompt — actually reached the provider.
-    public var receivedRequests: [AIRequest] { _receivedRequests }
+    public var receivedRequests: [AIRequest] { calls.withLock { $0.requests } }
 
     /// The most recent request, or nil if the mock was never called.
-    public var lastRequest: AIRequest? { _receivedRequests.last }
+    public var lastRequest: AIRequest? { receivedRequests.last }
 
     public var status: AIProviderStatus {
         get async { _status }
@@ -83,10 +94,15 @@ public final class MockAIProvider: AIProvider, @unchecked Sendable {
     /// provider.
     public func complete(request: AIRequest) async throws -> AIResponse {
         await announceMockUse("complete")
-        _completeCallCount += 1
-        _receivedRequests.append(request)
-        if let error = shouldThrow {
-            throw error
+        let (failure, turn) = calls.withLock { calls in
+            calls.completeCount += 1
+            calls.requests.append(request)
+            let turn = calls.responseIndex
+            if calls.failure == nil, !cannedResponses.isEmpty { calls.responseIndex += 1 }
+            return (calls.failure, turn)
+        }
+        if let failure {
+            throw failure
         }
         guard !cannedResponses.isEmpty else {
             return AIResponse(
@@ -97,8 +113,7 @@ public final class MockAIProvider: AIProvider, @unchecked Sendable {
                 providerID: id
             )
         }
-        let index = min(responseIndex, cannedResponses.count - 1)
-        responseIndex += 1
+        let index = min(turn, cannedResponses.count - 1)
         var response = cannedResponses[index]
         if response.providerID.isEmpty {
             response.providerID = id
@@ -108,9 +123,12 @@ public final class MockAIProvider: AIProvider, @unchecked Sendable {
 
     public func stream(request: AIRequest) async throws -> AsyncThrowingStream<AIChunk, Error> {
         await announceMockUse("stream")
-        _streamCallCount += 1
-        if let error = shouldThrow {
-            throw error
+        let failure = calls.withLock { calls in
+            calls.streamCount += 1
+            return calls.failure
+        }
+        if let failure {
+            throw failure
         }
         let response = try await complete(request: request)
         return AsyncThrowingStream { continuation in

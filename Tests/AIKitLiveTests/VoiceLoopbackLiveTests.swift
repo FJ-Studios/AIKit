@@ -1,3 +1,4 @@
+import CoreKitTestSupport
 import Foundation
 import Testing
 
@@ -16,7 +17,7 @@ import Testing
             let expected = try #require(Self.environment["AIKIT_VOICE_EXPECTED"])
                 .lowercased().split(separator: " ").map(String.init)
 
-            let provider = WhisperCLIProvider(binaryPath: binary, weightsPath: weights)
+            let provider = WhisperCLIProvider(binaryPath: binary, weightsPath: weights, scratchDirectory: TestScratch.forPackage().scratchRoot(scope: "aikit-live"))
             let request = AIRequest(
                 messages: [],
                 inputs: [AIInput(kind: .audio, source: .url(URL(fileURLWithPath: wav)))]

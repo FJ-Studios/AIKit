@@ -40,6 +40,8 @@
         let capabilities: AICapabilities = [.videoGeneration, .vision]
 
         private let pythonPath: String
+
+        private let scratchDirectory: URL
         private let modelName: String
         private let defaultOptions: VideoGenerationOptions
 
@@ -51,6 +53,7 @@
             displayName: String,
             pythonPath: String,
             modelName: String,
+            scratchDirectory: URL,
             defaultOptions: VideoGenerationOptions = .default,
             device: DeviceCapability = .current()
         ) {
@@ -58,6 +61,7 @@
             self.displayName = displayName
             self.pythonPath = pythonPath
             self.modelName = modelName
+            self.scratchDirectory = scratchDirectory
             self.defaultOptions = defaultOptions
             self.device = device
         }
@@ -77,7 +81,11 @@
                 throw MLXVideoError.presetRefused(refusal, preset: preset)
             }
 
-            let outputPath = options.outputPath ?? NSTemporaryDirectory() + "aikit_video_\(UUID().uuidString).mp4"
+            if options.outputPath == nil {
+                try FileManager.default.createDirectory(at: scratchDirectory, withIntermediateDirectories: true)
+            }
+            let outputPath =
+                options.outputPath ?? scratchDirectory.appending(path: "aikit_video_\(UUID().uuidString).mp4").path
 
             var arguments = [
                 "-m", "mlx_video",

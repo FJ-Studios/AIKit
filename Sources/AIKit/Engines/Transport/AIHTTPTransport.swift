@@ -1,3 +1,4 @@
+import CoreKit
 import Foundation
 import NetKit
 
@@ -190,15 +191,15 @@ struct URLSessionHTTPTransport: AIHTTPTransport {
     }
 
     /// Feeds a byte stream from `URLSessionDataDelegate` callbacks, and resolves the status once.
-    private final class ByteStreamDelegate: NSObject, URLSessionDataDelegate, @unchecked Sendable {
+    private final class ByteStreamDelegate: NSObject, URLSessionDataDelegate, Sendable {
 
-        private let lock = NSLock()
+        private struct Head: Sendable {
+            var waiting: CheckedContinuation<Int, any Error>?
+            var verdict: Result<Int, any Error>?
+        }
+
         private let continuation: AsyncThrowingStream<UInt8, any Error>.Continuation
-
-        /// The waiting caller, before the HEAD arrives.
-        private var head: CheckedContinuation<Int, any Error>?
-        /// The HEAD's verdict, if it arrived before anyone waited on it.
-        private var settled: Result<Int, any Error>?
+        private let head = LockedState(Head())
 
         init(continuation: AsyncThrowingStream<UInt8, any Error>.Continuation) {
             self.continuation = continuation
@@ -207,27 +208,21 @@ struct URLSessionHTTPTransport: AIHTTPTransport {
 
         /// Takes the caller's continuation, or resumes it at once if the HEAD already landed.
         func awaitHead(_ continuation: CheckedContinuation<Int, any Error>) {
-            lock.lock()
-            if let settled {
-                lock.unlock()
-                continuation.resume(with: settled)
-                return
+            let verdict = head.withLock { head in
+                if head.verdict == nil { head.waiting = continuation }
+                return head.verdict
             }
-            head = continuation
-            lock.unlock()
+            if let verdict { continuation.resume(with: verdict) }
         }
 
         /// Resumes the waiting caller exactly once; later calls do nothing.
         private func settle(_ result: Result<Int, any Error>) {
-            lock.lock()
-            guard settled == nil else {
-                lock.unlock()
-                return
+            let waiting: CheckedContinuation<Int, any Error>? = head.withLock { head in
+                guard head.verdict == nil else { return nil }
+                head.verdict = result
+                defer { head.waiting = nil }
+                return head.waiting
             }
-            settled = result
-            let waiting = head
-            head = nil
-            lock.unlock()
             waiting?.resume(with: result)
         }
 
