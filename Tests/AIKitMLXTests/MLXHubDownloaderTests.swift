@@ -14,48 +14,45 @@ import Testing
 struct MLXHubDownloaderTests {
 
     /// A hub that exists only in memory, and remembers what it was asked.
-    private final class StubHub: @unchecked Sendable {
-        private let lock = NSLock()
-        private var contents: [String: Data] = [:]
-        private var indexCallCount = 0
-        private var transferredPaths: [String] = []
+    private final class StubHub: Sendable {
+        private let state: LockedState<StubHubState>
+
         /// Thrown by `index` when set, to exercise the offline fall-back.
-        var indexError: (any Error)?
-        /// Bytes per `onBytes` report inside one transfer.
-        var chunkBytes = 4 * 1024 * 1024
+        var indexError: (any Error)? {
+            get { state.withLock { $0.indexError } }
+            set { state.withLock { $0.indexError = newValue } }
+        }
 
         init(contents: [String: Data]) {
-            self.contents = contents
+            self.state = LockedState(StubHubState(contents: contents))
         }
 
         var indexCalls: Int {
-            lock.withLock { indexCallCount }
+            state.withLock { $0.indexCalls }
         }
 
         var transferred: [String] {
-            lock.withLock { transferredPaths }
+            state.withLock { $0.transferred }
         }
 
         /// What the hub publishes, with the digest each file really hashes to.
         var files: [ModelFile] {
-            lock.withLock {
-                contents
-                    .map { path, data in
-                        ModelFile(
-                            path: path,
-                            sizeBytes: Int64(data.count),
-                            digest: .sha256(MLXHubDownloaderTests.sha256Hex(of: data))
-                        )
-                    }
-                    .sorted { $0.path < $1.path }
-            }
+            state.withLock { $0.contents }
+                .map { path, data in
+                    ModelFile(
+                        path: path,
+                        sizeBytes: Int64(data.count),
+                        digest: .sha256(MLXHubDownloaderTests.sha256Hex(of: data))
+                    )
+                }
+                .sorted { $0.path < $1.path }
         }
 
         var index: MLXHubDownloader.FileIndex {
             { [self] _, _ in
-                let error = lock.withLock {
-                    indexCallCount += 1
-                    return indexError
+                let error = state.withLock { state in
+                    state.indexCalls += 1
+                    return state.indexError
                 }
                 if let error { throw error }
                 return files
@@ -64,9 +61,9 @@ struct MLXHubDownloaderTests {
 
         var transfer: MLXHubDownloader.FileTransfer {
             { [self] _, _, path, destination, onBytes in
-                let (stored, chunk) = lock.withLock {
-                    transferredPaths.append(path)
-                    return (contents[path], chunkBytes)
+                let (stored, chunk) = state.withLock { state in
+                    state.transferred.append(path)
+                    return (state.contents[path], state.chunkBytes)
                 }
 
                 let data = try #require(stored, "the stub was asked for a file it does not have")
@@ -101,7 +98,7 @@ struct MLXHubDownloaderTests {
             let scratch = TestScratch.forPackage()
             let base = try scratch.makeScratchDir(scope: scope)
             let layer = try AIKitPaths.layer(root: base)
-            let extraRoot = base.appendingPathComponent("lmstudio")
+            let extraRoot = base.appending(path: "lmstudio")
             try FileManager.default.createDirectory(
                 at: layer.base(of: AIKitNode.models), withIntermediateDirectories: true)
             try FileManager.default.createDirectory(
@@ -162,7 +159,7 @@ struct MLXHubDownloaderTests {
         for path in hub.files.map(\.path) {
             #expect(
                 FileManager.default.fileExists(
-                    atPath: directory.appendingPathComponent(path).path
+                    atPath: directory.appending(path: path).path
                 )
             )
         }
@@ -199,8 +196,8 @@ struct MLXHubDownloaderTests {
 
         let weights = try #require(contents["model.safetensors"])
         let existing = sandbox.extraRoot
-            .appendingPathComponent(Self.repository)
-            .appendingPathComponent("model.safetensors")
+            .appending(path: Self.repository)
+            .appending(path: "model.safetensors")
         try FileManager.default.createDirectory(
             at: existing.deletingLastPathComponent(),
             withIntermediateDirectories: true
@@ -226,7 +223,7 @@ struct MLXHubDownloaderTests {
             "the weights were on disk already; only the config had to be fetched"
         )
 
-        let adopted = directory.appendingPathComponent("model.safetensors")
+        let adopted = directory.appending(path: "model.safetensors")
         let adoptedAttributes = try FileManager.default.attributesOfItem(atPath: adopted.path)
         let existingAttributes = try FileManager.default.attributesOfItem(atPath: existing.path)
         #expect(
@@ -367,7 +364,7 @@ struct MLXHubDownloaderTests {
 
         let landed = try sandbox.store
             .directory(forRepository: Self.repository)
-            .appendingPathComponent("model.safetensors")
+            .appending(path: "model.safetensors")
         #expect(!FileManager.default.fileExists(atPath: landed.path))
     }
 
@@ -467,8 +464,8 @@ struct MLXHubDownloaderTests {
         let hub = StubHub(contents: ["model.safetensors": weights])
 
         let existing = sandbox.extraRoot
-            .appendingPathComponent(Self.repository)
-            .appendingPathComponent("model.safetensors")
+            .appending(path: Self.repository)
+            .appending(path: "model.safetensors")
         try FileManager.default.createDirectory(
             at: existing.deletingLastPathComponent(),
             withIntermediateDirectories: true
@@ -499,17 +496,25 @@ struct MLXHubDownloaderTests {
     }
 }
 
+/// What the stub hub serves and what it was asked for.
+private struct StubHubState: Sendable {
+    var contents: [String: Data]
+    var indexCalls = 0
+    var transferred: [String] = []
+    var indexError: (any Error)?
+    var chunkBytes = 4 * 1024 * 1024
+}
+
 /// Collects `(completed, total)` from a `@Sendable` progress callback.
-private final class Reports: @unchecked Sendable {
-    private let lock = NSLock()
-    private var storage: [(Int64, Int64)] = []
+private final class Reports: Sendable {
+    private let storage = LockedState<[(Int64, Int64)]>([])
 
     func append(_ completed: Int64, _ total: Int64) {
-        lock.withLock { storage.append((completed, total)) }
+        storage.withLock { $0.append((completed, total)) }
     }
 
     var all: [(Int64, Int64)] {
-        lock.withLock { storage }
+        storage.withLock { $0 }
     }
 }
 
@@ -521,15 +526,14 @@ struct HashReport: Sendable, Equatable {
 }
 
 /// Collects hash-progress reports from the callback.
-private final class HashReports: @unchecked Sendable {
-    private let lock = NSLock()
-    private var storage: [HashReport] = []
+private final class HashReports: Sendable {
+    private let storage = LockedState<[HashReport]>([])
 
     func append(_ path: String, _ hashed: Int64, _ total: Int64) {
-        lock.withLock { storage.append(HashReport(path: path, hashed: hashed, total: total)) }
+        storage.withLock { $0.append(HashReport(path: path, hashed: hashed, total: total)) }
     }
 
     var all: [HashReport] {
-        lock.withLock { storage }
+        storage.withLock { $0 }
     }
 }

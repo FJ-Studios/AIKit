@@ -1,3 +1,4 @@
+import CoreKit
 import Foundation
 import MLXLMCommon
 import Testing
@@ -6,15 +7,14 @@ import Testing
 @testable import AIKitMLX
 
 /// Stub `MLXModelSession` — the seam that keeps this suite off the real MLX runtime.
-final class MockMLXModelSession: MLXModelSession, @unchecked Sendable {
-    private let lock = NSLock()
-    private var _requests: [AIRequest] = []
-    private var _unloadCount = 0
+final class MockMLXModelSession: MLXModelSession, Sendable {
+    private let seen = LockedState<[AIRequest]>([])
+    private let unloads = LockedState(0)
 
     /// Deltas this session yields, in order.
     let chunks: [String]
     /// Injected failure, thrown instead of yielding anything.
-    let shouldThrow: Error?
+    let shouldThrow: (any Error)?
 
     init(chunks: [String] = ["Hello", " world"], shouldThrow: Error? = nil) {
         self.chunks = chunks
@@ -22,12 +22,12 @@ final class MockMLXModelSession: MLXModelSession, @unchecked Sendable {
     }
 
     /// Every request that reached this session.
-    var requests: [AIRequest] { lock.withLock { _requests } }
+    var requests: [AIRequest] { seen.withLock { $0 } }
     /// How many times the provider released it.
-    var unloadCount: Int { lock.withLock { _unloadCount } }
+    var unloadCount: Int { unloads.withLock { $0 } }
 
     func stream(_ request: AIRequest) -> AsyncThrowingStream<AIChunk, Error> {
-        lock.withLock { _requests.append(request) }
+        seen.withLock { $0.append(request) }
         let chunks = chunks
         let shouldThrow = shouldThrow
         return AsyncThrowingStream { continuation in
@@ -44,21 +44,20 @@ final class MockMLXModelSession: MLXModelSession, @unchecked Sendable {
     }
 
     func unload() async {
-        lock.withLock { _unloadCount += 1 }
+        unloads.withLock { $0 += 1 }
     }
 }
 
 /// Stands in for `MLXContainerSession.load`, counting loads so a test can tell
 /// a cached session from a reloaded one.
-final class MockMLXSessionLoader: @unchecked Sendable {
+final class MockMLXSessionLoader: Sendable {
     let session: MockMLXModelSession
     /// Injected failure, thrown instead of returning a session.
-    let shouldThrow: Error?
+    let shouldThrow: (any Error)?
     /// Fractions handed to the progress callback before returning.
     let progressToReport: [Double]
 
-    private let lock = NSLock()
-    private var _descriptors: [ModelDescriptor] = []
+    private let asked = LockedState<[ModelDescriptor]>([])
 
     init(
         session: MockMLXModelSession = MockMLXModelSession(),
@@ -71,13 +70,13 @@ final class MockMLXSessionLoader: @unchecked Sendable {
     }
 
     /// Descriptors this loader was asked for, one per load.
-    var descriptors: [ModelDescriptor] { lock.withLock { _descriptors } }
-    var callCount: Int { lock.withLock { _descriptors.count } }
+    var descriptors: [ModelDescriptor] { asked.withLock { $0 } }
+    var callCount: Int { asked.withLock { $0.count } }
 
     /// The `MLXSessionLoader` to hand the provider.
     var load: MLXSessionLoader {
         { [self] descriptor, progress in
-            lock.withLock { _descriptors.append(descriptor) }
+            asked.withLock { $0.append(descriptor) }
             for fraction in progressToReport {
                 progress(fraction)
             }

@@ -154,8 +154,11 @@ struct ResponsesStreamEvent: Codable, Sendable, Equatable {
     /// Present on `response.output_text.delta`, and only there.
     let delta: String?
 
-    static let textDelta = "response.output_text.delta"
-    static let completed = "response.completed"
+    /// The event types a reply stream is read for; any other `type` is skipped.
+    enum Kind: String {
+        case textDelta = "response.output_text.delta"
+        case completed = "response.completed"
+    }
 }
 
 /// Request body for `/v1/messages`.
@@ -245,8 +248,11 @@ struct AnthropicStreamEvent: Codable, Sendable, Equatable {
     let type: String
     let delta: AnthropicStreamDelta?
 
-    static let contentBlockDelta = "content_block_delta"
-    static let messageStop = "message_stop"
+    /// The event types a reply stream is read for; any other `type` is skipped.
+    enum Kind: String {
+        case contentBlockDelta = "content_block_delta"
+        case messageStop = "message_stop"
+    }
 }
 
 /// The `delta` of a `content_block_delta`. `text` is nil for a delta that is
@@ -371,6 +377,9 @@ struct LMStudioStreamEvent: Codable, Sendable, Equatable {
     /// Present on `message.delta`, and only there.
     let content: String?
 
-    static let messageDelta = "message.delta"
-    static let chatEnd = "chat.end"
+    /// The event types a reply stream is read for; any other `type` is skipped.
+    enum Kind: String {
+        case messageDelta = "message.delta"
+        case chatEnd = "chat.end"
+    }
 }

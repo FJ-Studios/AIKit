@@ -108,13 +108,13 @@ struct LMStudioNativeCodec: WireCodec {
             throw .replyUndecodable(target: context.target, reason: "an SSE chunk is not valid UTF-8")
         }
         let event = try decode(LMStudioStreamEvent.self, from: data, context: context)
-        switch event.type {
-        case LMStudioStreamEvent.messageDelta:
+        switch LMStudioStreamEvent.Kind(rawValue: event.type) {
+        case .messageDelta:
             let delta = event.content ?? ""
             return delta.isEmpty ? nil : AIChunk(delta: delta, isComplete: false)
-        case LMStudioStreamEvent.chatEnd:
+        case .chatEnd:
             return AIChunk(delta: "", isComplete: true)
-        default:
+        case nil:
             return nil
         }
     }

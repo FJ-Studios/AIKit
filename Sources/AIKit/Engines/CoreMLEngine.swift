@@ -382,7 +382,7 @@
             for (name, description) in inputs {
                 switch description.type {
                 case .string:
-                    features[name] = audioURL.path as NSString
+                    features[name] = audioURL.path
 
                 case .multiArray:
                     guard let constraint = description.multiArrayConstraint,

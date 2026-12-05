@@ -85,13 +85,13 @@ struct OpenAIResponsesCodec: WireCodec {
             throw .replyUndecodable(target: context.target, reason: "an SSE chunk is not valid UTF-8")
         }
         let event = try decode(ResponsesStreamEvent.self, from: data, context: context)
-        switch event.type {
-        case ResponsesStreamEvent.textDelta:
+        switch ResponsesStreamEvent.Kind(rawValue: event.type) {
+        case .textDelta:
             let delta = event.delta ?? ""
             return delta.isEmpty ? nil : AIChunk(delta: delta, isComplete: false)
-        case ResponsesStreamEvent.completed:
+        case .completed:
             return AIChunk(delta: "", isComplete: true)
-        default:
+        case nil:
             return nil
         }
     }

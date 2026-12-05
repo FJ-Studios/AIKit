@@ -182,9 +182,13 @@ struct URLSessionHTTPTransport: AIHTTPTransport {
                 session.invalidateAndCancel()
             }
 
-            let status: Int = try await withCheckedThrowingContinuation { head in
-                delegate.awaitHead(head)
-                task.resume()
+            let status: Int = try await withTaskCancellationHandler {
+                try await withCheckedThrowingContinuation { head in
+                    delegate.awaitHead(head)
+                    task.resume()
+                }
+            } onCancel: {
+                task.cancel()
             }
             return (status, bytes)
         }

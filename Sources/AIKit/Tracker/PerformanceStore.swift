@@ -1,5 +1,8 @@
 import CoreKit
 import Foundation
+import Logging
+
+private let performanceLogger = Logger(label: "aikit.tracker.performance-store")
 
 /// Persists performance statistics per model+context pair.
 /// Enables smart routing by tracking latency, throughput, and quality scores.
@@ -108,6 +111,9 @@ public final class PerformanceStore: Sendable {
             let data = try Data(contentsOf: storePath)
             return try JSONDecoder().decode([String: PerformanceStat].self, from: data)
         } catch {
+            performanceLogger.error(
+                "Performance history unreadable; starting empty",
+                metadata: ["path": .string(storePath.path), "error": .string(String(describing: error))])
             return [:]
         }
     }
@@ -119,7 +125,9 @@ public final class PerformanceStore: Sendable {
             let data = try JSONEncoder().encode(entries)
             try data.write(to: storePath, options: .atomic)
         } catch {
-            // Best-effort persistence — don't crash.
+            performanceLogger.error(
+                "Performance history not saved",
+                metadata: ["path": .string(storePath.path), "error": .string(String(describing: error))])
         }
     }
 
