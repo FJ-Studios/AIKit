@@ -5,9 +5,9 @@ import Testing
 @Suite("PerformanceStore")
 struct PerformanceStoreTests {
     private func makeTempStore() -> PerformanceStore {
-        let tempDir = FileManager.default.temporaryDirectory
-            .appendingPathComponent("aikit-tests-\(UUID().uuidString)")
-        let storePath = tempDir.appendingPathComponent("performance.json")
+        let tempDir = testScratchRoot
+            .appending(path: "aikit-tests-\(UUID().uuidString)")
+        let storePath = tempDir.appending(path: "performance.json")
         return PerformanceStore(storePath: storePath)
     }
 
@@ -82,9 +82,9 @@ struct PerformanceStoreTests {
 
     @Test("Persistence round-trip: save and reload")
     func persistenceRoundTrip() {
-        let tempDir = FileManager.default.temporaryDirectory
-            .appendingPathComponent("aikit-tests-\(UUID().uuidString)")
-        let storePath = tempDir.appendingPathComponent("performance.json")
+        let tempDir = testScratchRoot
+            .appending(path: "aikit-tests-\(UUID().uuidString)")
+        let storePath = tempDir.appending(path: "performance.json")
 
         // Write data.
         let store1 = PerformanceStore(storePath: storePath)
