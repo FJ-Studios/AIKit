@@ -32,8 +32,8 @@
         }
     }
 
-    /// Generates video from text or image prompts via mlx-video CLI. The request's first user message is used as the
-    /// generation prompt. Response content = output video file path.
+    /// Generates video through the mlx-video CLI; the response content is the output file path.
+    /// Unproven and not wired: no caller constructs it and it has never run on real weights.
     struct MLXVideoProvider: AIProvider, Sendable {
         let id: String
         let displayName: String

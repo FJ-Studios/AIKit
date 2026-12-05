@@ -25,6 +25,8 @@ struct MCPProvider: AIProvider, Sendable {
         get async { .ready }
     }
 
+    /// FIXME(backlog 97a377f8-be0c-4711-986e-a25d29827ec5): `isError`, `structuredContent` and non-text blocks are ignored.
+    /// FIXME(backlog 534204d0-fca6-48c4-aabe-0b4c6be3efcf): fix it when the MCP client moves to obyw-one/SwiftMCP.
     func complete(request: AIRequest) async throws -> AIResponse {
         let startTime = ContinuousClock.now
 

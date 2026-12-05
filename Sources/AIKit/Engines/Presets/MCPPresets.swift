@@ -1,5 +1,6 @@
 import NetKit
 
+/// Two constructors, not a server registry: shikki's own MCP servers are the host's to name (BR-AIL-03).
 extension MCPEngine {
 
     /// An engine pointed at a **Koharu manga-translator MCP server running on this machine**, at its default mount
