@@ -72,7 +72,7 @@
             if let localPath = descriptor.localPath {
                 modelURL = localPath
             } else {
-                modelURL = modelsDirectory.appendingPathComponent("\(descriptor.id.modelId).mlmodelc")
+                modelURL = modelsDirectory.appending(path: "\(descriptor.id.modelId).mlmodelc")
             }
 
             guard FileManager.default.fileExists(atPath: modelURL.path) else {
@@ -115,7 +115,7 @@
             preferring preference: [String] = CoreMLEngine.voiceWeightsPreference
         ) -> URL? {
             for name in preference {
-                let candidate = modelsDirectory.appendingPathComponent(name)
+                let candidate = modelsDirectory.appending(path: name)
                 if FileManager.default.fileExists(atPath: candidate.path) { return candidate }
             }
             return nil
@@ -256,7 +256,7 @@
                     throw AIKitError.requestFailed("The request carries 0 bytes of audio")
                 }
                 let url = URL(fileURLWithPath: NSTemporaryDirectory())
-                    .appendingPathComponent("aikit-coreml-voice-\(UUID().uuidString).wav")
+                    .appending(path: "aikit-coreml-voice-\(UUID().uuidString).wav")
                 do {
                     try data.write(to: url)
                 } catch {

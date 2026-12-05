@@ -137,7 +137,7 @@ extension WireCodec {
         context: WireReplyContext
     ) throws(AIKitError) -> T {
         do {
-            return try JSONDecoder().decode(type, from: data)
+            return try WireJSON.decoder().decode(type, from: data)
         } catch {
             throw .replyUndecodable(target: context.target, reason: "\(error)")
         }

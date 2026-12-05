@@ -3,7 +3,7 @@ import Foundation
 /// Encodes a request body to a JSON object, once, so an encoding failure
 /// reaches the caller as a thrown error rather than a bodyless request.
 func encodeWireJSONObject<Body: Encodable>(_ body: Body, label: String) throws -> [String: Any] {
-    let data = try JSONEncoder().encode(body)
+    let data = try WireJSON.encoder().encode(body)
     guard let object = try JSONSerialization.jsonObject(with: data) as? [String: Any] else {
         throw EncodingError.invalidValue(
             body,

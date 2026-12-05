@@ -148,7 +148,7 @@ extension AIRequest {
             defer { staged.cleanUp() }
 
             let scratch = URL(fileURLWithPath: NSTemporaryDirectory())
-                .appendingPathComponent("aikit-whisper-\(UUID().uuidString)", isDirectory: true)
+                .appending(path: "aikit-whisper-\(UUID().uuidString)", directoryHint: .isDirectory)
             do {
                 try fm.createDirectory(at: scratch, withIntermediateDirectories: true)
             } catch {
@@ -156,7 +156,7 @@ extension AIRequest {
             }
             defer { try? fm.removeItem(at: scratch) }
 
-            let outputStem = scratch.appendingPathComponent("transcript").path
+            let outputStem = scratch.appending(path: "transcript").path
             let arguments = Self.arguments(
                 binaryPath: binaryPath,
                 weights: weights,
@@ -281,7 +281,7 @@ extension AIRequest {
                     throw TranscriptionError.audioNotReadable("the request carries 0 bytes of audio")
                 }
                 let name = "aikit-whisper-\(UUID().uuidString).\(Self.fileExtension(for: audio.mimeType))"
-                let url = URL(fileURLWithPath: NSTemporaryDirectory()).appendingPathComponent(name)
+                let url = URL(fileURLWithPath: NSTemporaryDirectory()).appending(path: name)
                 do {
                     try data.write(to: url)
                 } catch {
@@ -353,7 +353,7 @@ extension AIRequest {
         ) -> String? {
             for directory in directories {
                 for name in preference {
-                    let candidate = directory.appendingPathComponent(name).path
+                    let candidate = directory.appending(path: name).path
                     if FileManager.default.fileExists(atPath: candidate) { return candidate }
                 }
             }
