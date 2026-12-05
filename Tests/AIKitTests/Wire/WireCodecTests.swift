@@ -371,6 +371,23 @@ struct WireCodecRoundTripTests {
         }
     }
 
+    @Test("the server's tool-call id survives the reply mapping")
+    func aReplyKeepsTheServersToolCallID() throws {
+        let fixture = try #require(wireFamilyFixtures.first { $0.family == .openAIChat })
+        let context = try makeFixtureContext(family: fixture.family, route: fixture.route)
+        let call = ChatCompletionResponseDTO.ToolCall(
+            id: "call_abc123", type: "function", function: .init(name: "grep", arguments: fixtureToolArguments))
+        let message = ChatCompletionResponseDTO.Message(role: "assistant", content: "", toolCalls: [call])
+        let reply = try mintJSONText(
+            ChatCompletionResponseDTO(
+                id: fakeReplyID, model: fakeReplyModel,
+                choices: [.init(index: 0, message: message, finishReason: "tool_calls")], usage: nil))
+
+        let response = try fixture.codec.response(from: Data(reply.utf8), context: context)
+
+        #expect(response.toolCalls?.map(\.id) == ["call_abc123"])
+    }
+
     @Test("a null error on a successful responses reply is not an error")
     func aNullErrorIsNotAnError() throws {
         let fixture = try #require(wireFamilyFixtures.first { $0.family == .openAIResponses })
