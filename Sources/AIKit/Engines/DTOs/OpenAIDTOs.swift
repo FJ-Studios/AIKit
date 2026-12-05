@@ -69,13 +69,6 @@ struct ChatCompletionRequest: Encodable, Sendable {
     struct ToolDefinition: Encodable, Sendable {
         let type: String
         let function: FunctionDef
-
-        // swiftlint:disable:next nesting
-        struct FunctionDef: Encodable, Sendable {
-            let name: String
-            let description: String
-            let parameters: JSONFragment
-        }
     }
 
     struct ResponseFormatDTO: Encodable, Sendable {
@@ -97,49 +90,24 @@ struct ChatCompletionResponseDTO: Codable, Sendable, Equatable {
         let index: Int
         let message: Message
         let finishReason: String?
-
-        // swiftlint:disable:next nesting
-        enum CodingKeys: String, CodingKey {
-            case index, message
-            case finishReason = "finish_reason"
-        }
     }
 
     struct Message: Codable, Sendable, Equatable {
         let role: String
         let content: String?
         let toolCalls: [ToolCall]?
-
-        // swiftlint:disable:next nesting
-        enum CodingKeys: String, CodingKey {
-            case role, content
-            case toolCalls = "tool_calls"
-        }
     }
 
     struct ToolCall: Codable, Sendable, Equatable {
         let id: String?
         let type: String?
         let function: FunctionCall
-
-        // swiftlint:disable:next nesting
-        struct FunctionCall: Codable, Sendable, Equatable {
-            let name: String
-            let arguments: String
-        }
     }
 
     struct Usage: Codable, Sendable, Equatable {
         let promptTokens: Int?
         let completionTokens: Int?
         let totalTokens: Int?
-
-        // swiftlint:disable:next nesting
-        enum CodingKeys: String, CodingKey {
-            case promptTokens = "prompt_tokens"
-            case completionTokens = "completion_tokens"
-            case totalTokens = "total_tokens"
-        }
     }
 }
 
@@ -154,24 +122,12 @@ struct ChatCompletionChunkDTO: Codable, Sendable, Equatable {
         let index: Int
         let delta: Delta
         let finishReason: String?
-
-        // swiftlint:disable:next nesting
-        enum CodingKeys: String, CodingKey {
-            case index, delta
-            case finishReason = "finish_reason"
-        }
     }
 
     struct Delta: Codable, Sendable, Equatable {
         let role: String?
         let content: String?
         let toolCalls: [ToolCallDelta]?
-
-        // swiftlint:disable:next nesting
-        enum CodingKeys: String, CodingKey {
-            case role, content
-            case toolCalls = "tool_calls"
-        }
     }
 
     struct ToolCallDelta: Codable, Sendable, Equatable {
@@ -179,12 +135,6 @@ struct ChatCompletionChunkDTO: Codable, Sendable, Equatable {
         let id: String?
         let type: String?
         let function: FunctionDelta?
-
-        // swiftlint:disable:next nesting
-        struct FunctionDelta: Codable, Sendable, Equatable {
-            let name: String?
-            let arguments: String?
-        }
     }
 }
 
@@ -198,13 +148,6 @@ struct ModelsListResponseDTO: Codable, Sendable, Equatable {
         let id: String
         let ownedBy: String?
         let created: Int?
-
-        // swiftlint:disable:next nesting
-        enum CodingKeys: String, CodingKey {
-            case id
-            case ownedBy = "owned_by"
-            case created
-        }
     }
 }
 
@@ -246,5 +189,73 @@ enum ChatCompletionReply: Decodable, Sendable {
             return
         }
         self = .completion(try ChatCompletionResponseDTO(from: decoder))
+    }
+}
+
+// MARK: - Members declared beside their types
+
+extension ChatCompletionRequest.ToolDefinition {
+    struct FunctionDef: Encodable, Sendable {
+        let name: String
+        let description: String
+        let parameters: JSONFragment
+    }
+}
+
+extension ChatCompletionResponseDTO.Choice {
+    enum CodingKeys: String, CodingKey {
+        case index, message
+        case finishReason = "finish_reason"
+    }
+}
+
+extension ChatCompletionResponseDTO.Message {
+    enum CodingKeys: String, CodingKey {
+        case role, content
+        case toolCalls = "tool_calls"
+    }
+}
+
+extension ChatCompletionResponseDTO.ToolCall {
+    struct FunctionCall: Codable, Sendable, Equatable {
+        let name: String
+        let arguments: String
+    }
+}
+
+extension ChatCompletionResponseDTO.Usage {
+    enum CodingKeys: String, CodingKey {
+        case promptTokens = "prompt_tokens"
+        case completionTokens = "completion_tokens"
+        case totalTokens = "total_tokens"
+    }
+}
+
+extension ChatCompletionChunkDTO.Choice {
+    enum CodingKeys: String, CodingKey {
+        case index, delta
+        case finishReason = "finish_reason"
+    }
+}
+
+extension ChatCompletionChunkDTO.Delta {
+    enum CodingKeys: String, CodingKey {
+        case role, content
+        case toolCalls = "tool_calls"
+    }
+}
+
+extension ChatCompletionChunkDTO.ToolCallDelta {
+    struct FunctionDelta: Codable, Sendable, Equatable {
+        let name: String?
+        let arguments: String?
+    }
+}
+
+extension ModelsListResponseDTO.ModelInfo {
+    enum CodingKeys: String, CodingKey {
+        case id
+        case ownedBy = "owned_by"
+        case created
     }
 }
