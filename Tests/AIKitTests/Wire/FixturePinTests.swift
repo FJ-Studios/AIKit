@@ -1,3 +1,4 @@
+import CoreKit
 import Foundation
 import Testing
 
@@ -120,9 +121,9 @@ struct FixturePinTests {
 
     /// Decodes `json`, encodes the result, decodes that, and asserts the two models are equal — returning the first.
     private func pinned<T: Codable & Equatable>(_ type: T.Type, _ json: String) throws -> T {
-        let decoder = JSONDecoder()
+        let decoder = JSONCodec()
         let first = try decoder.decode(T.self, from: Data(json.utf8))
-        let reEncoded = try JSONEncoder().encode(first)
+        let reEncoded = try JSONCodec().encode(first)
         let second = try decoder.decode(T.self, from: reEncoded)
         #expect(
             first == second,

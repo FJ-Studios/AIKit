@@ -93,7 +93,7 @@ final class MockHTTPTransport: AIHTTPTransport, Sendable {
             throw NetworkError.unexpectedStatusCode(reply.status)
         }
         do {
-            return try JSONDecoder().decode(T.self, from: reply.body)
+            return try JSONCodec().decode(T.self, from: reply.body)
         } catch let error as DecodingError {
             throw NetworkError.jsonParsingFailed(error)
         }

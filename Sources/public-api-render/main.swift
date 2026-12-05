@@ -1,3 +1,4 @@
+import CoreKit
 import Foundation
 
 /// The modules whose graphs make up the surface. `AIKit` is the package's one library door; `AIKitMLX` is the optional
@@ -55,7 +56,7 @@ func render(directory: URL) throws -> [String] {
         let data = try Data(contentsOf: path)
         let graph: SymbolGraph
         do {
-            graph = try JSONDecoder().decode(SymbolGraph.self, from: data)
+            graph = try JSONCodec().decode(SymbolGraph.self, from: data)
         } catch {
             throw RenderFailure(
                 description:

@@ -514,8 +514,8 @@ struct ModelDescriptorDeviceFieldsTests {
     @Test("a round trip preserves the device fields")
     func roundTripPreservesDeviceFields() throws {
         let model = makeModel(minRAMGB: 3.2, estimatedTokPerSec: [.iPhoneA16: 20, .macM4: 60])
-        let data = try JSONEncoder().encode(model)
-        let decoded = try JSONDecoder().decode(ModelDescriptor.self, from: data)
+        let data = try JSONCodec().encode(model)
+        let decoded = try JSONCodec().decode(ModelDescriptor.self, from: data)
 
         #expect(decoded == model)
         #expect(decoded.minRAMGB == 3.2)
@@ -541,7 +541,7 @@ struct ModelDescriptorDeviceFieldsTests {
             }
             """
 
-        let decoded = try JSONDecoder().decode(
+        let decoded = try JSONCodec().decode(
             ModelDescriptor.self,
             from: Data(stored.utf8)
         )

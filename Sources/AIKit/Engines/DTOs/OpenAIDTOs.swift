@@ -1,3 +1,4 @@
+import CoreKit
 import Foundation
 
 // MARK: - Chat Completion Request
@@ -226,7 +227,7 @@ struct JSONFragment: Encodable, Sendable {
         }
         let object = try JSONSerialization.jsonObject(with: data)
         let reEncoded = try JSONSerialization.data(withJSONObject: object)
-        let rawValue = try WireJSON.decoder().decode(AnyCodable.self, from: reEncoded)
+        let rawValue = try JSONCodec().decode(AnyCodable.self, from: reEncoded)
         try container.encode(rawValue)
     }
 }

@@ -378,8 +378,8 @@ struct AIProviderRepositoryTests {
     @Test("the rows round trip back to a document")
     func theRowsRoundTrip() async throws {
         let repository = try Self.makeSUT(Self.threeProviders)
-        let written = try JSONEncoder().encode(await repository.settings())
-        let read = try JSONDecoder().decode(AIProviderSettings.self, from: written)
+        let written = try JSONCodec().encode(await repository.settings())
+        let read = try JSONCodec().decode(AIProviderSettings.self, from: written)
         #expect(read.providers.map(\.id) == ["lmstudio-local", "claude-api", "lmstudio-desk"])
         #expect(read.providers[2].streamLineByteCap == 4096)
         #expect(read == (await repository.settings()))

@@ -109,7 +109,7 @@ public final class PerformanceStore: Sendable {
         guard FileManager.default.fileExists(atPath: storePath.path) else { return [:] }
         do {
             let data = try Data(contentsOf: storePath)
-            return try JSONDecoder().decode([String: PerformanceStat].self, from: data)
+            return try JSONCodec().decode([String: PerformanceStat].self, from: data)
         } catch {
             performanceLogger.error(
                 "Performance history unreadable; starting empty",
@@ -122,7 +122,7 @@ public final class PerformanceStore: Sendable {
         do {
             let dir = storePath.deletingLastPathComponent()
             try FileManager.default.createDirectory(at: dir, withIntermediateDirectories: true)
-            let data = try JSONEncoder().encode(entries)
+            let data = try JSONCodec().encode(entries)
             try data.write(to: storePath, options: .atomic)
         } catch {
             performanceLogger.error(

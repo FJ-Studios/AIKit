@@ -1,3 +1,4 @@
+import CoreKit
 import Foundation
 import Testing
 
@@ -21,8 +22,8 @@ struct AIRequestResponseTests {
             responseFormat: .json
         )
 
-        let encoder = JSONEncoder()
-        let decoder = JSONDecoder()
+        let encoder = JSONCodec()
+        let decoder = JSONCodec()
         let data = try encoder.encode(request)
         let decoded = try decoder.decode(AIRequest.self, from: data)
 
@@ -48,8 +49,8 @@ struct AIRequestResponseTests {
             providerID: "openai"
         )
 
-        let encoder = JSONEncoder()
-        let decoder = JSONDecoder()
+        let encoder = JSONCodec()
+        let decoder = JSONCodec()
         let data = try encoder.encode(response)
         let decoded = try decoder.decode(AIResponse.self, from: data)
 
@@ -70,7 +71,7 @@ struct AIRequestResponseTests {
     @Test("TokenUsage Codable encodes total but ignores it on decode")
     func tokenUsageCodable() throws {
         let usage = TokenUsage(prompt: 20, completion: 10)
-        let encoder = JSONEncoder()
+        let encoder = JSONCodec()
         let data = try encoder.encode(usage)
 
         // Verify total is encoded
@@ -78,7 +79,7 @@ struct AIRequestResponseTests {
         #expect(json?["total"] as? Int == 30)
 
         // Verify decode recomputes total
-        let decoded = try JSONDecoder().decode(TokenUsage.self, from: data)
+        let decoded = try JSONCodec().decode(TokenUsage.self, from: data)
         #expect(decoded.prompt == 20)
         #expect(decoded.completion == 10)
         #expect(decoded.total == 30)
@@ -89,8 +90,8 @@ struct AIRequestResponseTests {
         let roles: [AIMessage.Role] = [.system, .user, .assistant, .tool]
         for role in roles {
             let msg = AIMessage(role: role, content: "test")
-            let data = try JSONEncoder().encode(msg)
-            let decoded = try JSONDecoder().decode(AIMessage.self, from: data)
+            let data = try JSONCodec().encode(msg)
+            let decoded = try JSONCodec().decode(AIMessage.self, from: data)
             #expect(decoded.role == role)
         }
     }
@@ -109,8 +110,8 @@ struct AIRequestResponseTests {
         )
 
         for original in [toolMsg, assistantMsg] {
-            let data = try JSONEncoder().encode(original)
-            let decoded = try JSONDecoder().decode(AIMessage.self, from: data)
+            let data = try JSONCodec().encode(original)
+            let decoded = try JSONCodec().decode(AIMessage.self, from: data)
             #expect(decoded.role == original.role)
             #expect(decoded.content == original.content)
             #expect(decoded.toolCallId == original.toolCallId)
@@ -127,7 +128,7 @@ struct AIRequestResponseTests {
         #expect(wire["toolCalls"] == nil)
         #expect(wire["toolCallId"] == nil)
 
-        let decoded = try JSONDecoder().decode(AIMessage.self, from: Data(json.utf8))
+        let decoded = try JSONCodec().decode(AIMessage.self, from: Data(json.utf8))
         #expect(decoded.role == .user)
         #expect(decoded.content == "Hello")
         #expect(decoded.toolCalls == nil)
@@ -137,8 +138,8 @@ struct AIRequestResponseTests {
     @Test("AIToolCall carries id through Codable round-trip")
     func toolCallIdRoundTrip() throws {
         let call = AIToolCall(id: "call_abc", name: "search", arguments: fixtureToolArguments)
-        let data = try JSONEncoder().encode(call)
-        let decoded = try JSONDecoder().decode(AIToolCall.self, from: data)
+        let data = try JSONCodec().encode(call)
+        let decoded = try JSONCodec().decode(AIToolCall.self, from: data)
         #expect(decoded.id == "call_abc")
         #expect(decoded.name == "search")
         #expect(decoded.arguments == fixtureToolArguments)
@@ -151,7 +152,7 @@ struct AIRequestResponseTests {
             try JSONSerialization.jsonObject(with: Data(json.utf8)) as? [String: Any])
         #expect(wire["id"] == nil, "a nil id must be ABSENT, or this proves nothing about an old row")
 
-        let decoded = try JSONDecoder().decode(AIToolCall.self, from: Data(json.utf8))
+        let decoded = try JSONCodec().decode(AIToolCall.self, from: Data(json.utf8))
         #expect(decoded.id == nil)
         #expect(decoded.name == "search")
     }

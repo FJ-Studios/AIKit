@@ -1,3 +1,4 @@
+import CoreKit
 import Foundation
 
 // MARK: - ClaudeCodeStreamJSONParser
@@ -53,7 +54,7 @@ struct ClaudeCodeStreamJSONParser: StreamParsing {
 
     /// Shared decoder for the outer envelope. No date fields are decoded
     /// here, so the default strategy is sufficient.
-    private static let envelopeDecoder = JSONDecoder()
+    private static let envelopeDecoder = JSONCodec()
 
     private static func parseLine(_ line: String) -> [StreamEvent] {
         let trimmed = line.trimmingCharacters(in: .whitespaces)

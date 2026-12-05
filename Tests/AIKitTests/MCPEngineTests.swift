@@ -1,3 +1,4 @@
+import CoreKit
 import Foundation
 import NetKit
 import Testing
@@ -50,7 +51,7 @@ struct MCPEngineTests {
             MCPTool(name: "ocr", description: "OCR text from regions"),
             MCPTool(name: "translate", description: "Translate text"),
         ])
-        mockNetwork.resultData = try JSONEncoder().encode(toolsResponse)
+        mockNetwork.resultData = try JSONCodec().encode(toolsResponse)
 
         let engine = MCPEngine.localKoharu(networkService: mockNetwork)
         let tools = try await engine.discoverTools()
@@ -68,7 +69,7 @@ struct MCPEngineTests {
         let toolResult = MCPToolResult(content: [
             MCPContent(type: "text", text: "Translated: Bonjour le monde")
         ])
-        mockNetwork.resultData = try JSONEncoder().encode(toolResult)
+        mockNetwork.resultData = try JSONCodec().encode(toolResult)
 
         let engine = MCPEngine.localKoharu(networkService: mockNetwork)
         let result = try await engine.callTool(
@@ -86,7 +87,7 @@ struct MCPEngineTests {
         let toolResult = MCPToolResult(content: [
             MCPContent(type: "text", text: "Response from MCP")
         ])
-        mockNetwork.resultData = try JSONEncoder().encode(toolResult)
+        mockNetwork.resultData = try JSONCodec().encode(toolResult)
 
         let engine = MCPEngine(
             id: "test-mcp",
@@ -191,12 +192,11 @@ struct MCPEngineTests {
         let legacy: [String: Any] = ["name": "ocr", "arguments": arguments]
         let legacyData = try JSONSerialization.data(withJSONObject: legacy, options: [.sortedKeys])
 
-        let encoder = JSONEncoder()
-        encoder.outputFormatting = [.sortedKeys]
+        let encoder = JSONCodec()
         let dtoData = try encoder.encode(MCPCallToolRequest(name: "ocr", arguments: arguments))
         #expect(dtoData == legacyData)
 
-        let decoded = try JSONDecoder().decode(MCPCallToolRequest.self, from: legacyData)
+        let decoded = try JSONCodec().decode(MCPCallToolRequest.self, from: legacyData)
         #expect(decoded == MCPCallToolRequest(name: "ocr", arguments: arguments))
     }
 }

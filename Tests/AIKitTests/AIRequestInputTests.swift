@@ -1,4 +1,5 @@
 import AIKitTestSupport
+import CoreKit
 import Foundation
 import Testing
 
@@ -39,15 +40,15 @@ struct AIRequestInputTests {
         """
 
     private func roundTrip<T: Codable>(_ value: T) throws -> T {
-        let data = try JSONEncoder().encode(value)
-        return try JSONDecoder().decode(T.self, from: data)
+        let data = try JSONCodec().encode(value)
+        return try JSONCodec().decode(T.self, from: data)
     }
 
     @Test("A request stored before inputs existed still decodes, with no inputs")
     func decodesOldPayload() throws {
         let data = Data(legacyRequestJSON.utf8)
 
-        let decoded = try JSONDecoder().decode(AIRequest.self, from: data)
+        let decoded = try JSONCodec().decode(AIRequest.self, from: data)
 
         #expect(decoded.inputs.isEmpty)
         #expect(decoded.messages.count == 2)
@@ -68,7 +69,7 @@ struct AIRequestInputTests {
             { "messages": [ { "role": "user", "content": "hi" } ], "temperature": 0.7, "maxTokens": 1024 }
             """
 
-        let decoded = try JSONDecoder().decode(AIRequest.self, from: Data(json.utf8))
+        let decoded = try JSONCodec().decode(AIRequest.self, from: Data(json.utf8))
 
         #expect(decoded.inputs.isEmpty)
         #expect(decoded.messages.count == 1)
@@ -81,7 +82,7 @@ struct AIRequestInputTests {
     func decodesOldResponsePayload() throws {
         let data = Data(legacyResponseJSON.utf8)
 
-        let decoded = try JSONDecoder().decode(AIResponse.self, from: data)
+        let decoded = try JSONCodec().decode(AIResponse.self, from: data)
 
         #expect(decoded.providerID.isEmpty)
         #expect(decoded.outputs.isEmpty)
@@ -165,7 +166,7 @@ struct AIRequestInputTests {
             """
 
         #expect(throws: DecodingError.self) {
-            try JSONDecoder().decode(AIInput.self, from: Data(json.utf8))
+            try JSONCodec().decode(AIInput.self, from: Data(json.utf8))
         }
     }
 
@@ -173,7 +174,7 @@ struct AIRequestInputTests {
     func inputWireShape() throws {
         let input = AIInput(kind: .audio, url: URL(fileURLWithPath: "/tmp/a.wav"), mimeType: "audio/wav")
 
-        let data = try JSONEncoder().encode(input)
+        let data = try JSONCodec().encode(input)
         let json = try JSONSerialization.jsonObject(with: data) as? [String: Any]
 
         #expect(json?["kind"] as? String == "audio")

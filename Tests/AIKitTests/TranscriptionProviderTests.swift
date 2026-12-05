@@ -225,8 +225,8 @@ struct TranscriptionProviderTests {
     @Test("A request carrying audio survives a Codable round trip")
     func audioRequestRoundTrips() throws {
         let request = Self.makeAudioRequest(url: URL(fileURLWithPath: "/tmp/round.wav"))
-        let decoded = try JSONDecoder().decode(
-            AIRequest.self, from: try JSONEncoder().encode(request)
+        let decoded = try JSONCodec().decode(
+            AIRequest.self, from: try JSONCodec().encode(request)
         )
         #expect(decoded.inputs == request.inputs)
         #expect(try decoded.audioInput(servedBy: .voiceToText).url == URL(fileURLWithPath: "/tmp/round.wav"))

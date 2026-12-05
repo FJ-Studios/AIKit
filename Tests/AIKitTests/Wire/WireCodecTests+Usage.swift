@@ -1,3 +1,4 @@
+import CoreKit
 import Foundation
 import NetKit
 import Testing
@@ -57,8 +58,8 @@ struct WireCodecUsageTests {
 
     @Test("unknown counts survive an encode and decode round trip as unknown")
     func unknownRoundTrips() throws {
-        let data = try JSONEncoder().encode(TokenUsage(prompt: 5, completion: nil))
-        let decoded = try JSONDecoder().decode(TokenUsage.self, from: data)
+        let data = try JSONCodec().encode(TokenUsage(prompt: 5, completion: nil))
+        let decoded = try JSONCodec().decode(TokenUsage.self, from: data)
         #expect(decoded.prompt == 5)
         #expect(decoded.completion == nil)
         #expect(decoded.total == nil)

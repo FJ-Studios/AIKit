@@ -1,3 +1,4 @@
+import CoreKit
 import Foundation
 import Testing
 
@@ -48,7 +49,7 @@ struct FleetPackagesManifestTests {
     @Test("Package.resolved pins each fleet package at its floor or above", arguments: requirements)
     func resolvesTheFleetPackage(_ requirement: Requirement) throws {
         let data = try Data(contentsOf: Self.packageRoot.appending(path: "Package.resolved"))
-        let lock = try JSONDecoder().decode(ResolvedFile.self, from: data)
+        let lock = try JSONCodec().decode(ResolvedFile.self, from: data)
         let pin = try #require(
             lock.pins.first { $0.identity == requirement.identity },
             "Package.resolved has no pin for \(requirement.identity)"

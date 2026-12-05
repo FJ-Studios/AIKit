@@ -1,3 +1,4 @@
+import CoreKit
 import Foundation
 import Testing
 @testable import AIKit
@@ -380,8 +381,7 @@ let fakeReplyID = "minted-reply-1"
 
 /// Encodes `value` to the JSON text a fixture hands a decoder.
 func mintJSONText(_ value: some Encodable) throws -> String {
-    let encoder = JSONEncoder()
-    encoder.outputFormatting = [.sortedKeys]
+    let encoder = JSONCodec()
     return try #require(String(data: try encoder.encode(value), encoding: .utf8))
 }
 

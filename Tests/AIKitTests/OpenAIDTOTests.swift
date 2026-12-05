@@ -1,3 +1,4 @@
+import CoreKit
 import Foundation
 import Testing
 
@@ -5,14 +6,14 @@ import Testing
 
 /// The JSON object a DTO encodes to, for asserting wire key names.
 private func wireObject(_ value: some Encodable) throws -> [String: Any] {
-    let data = try JSONEncoder().encode(value)
+    let data = try JSONCodec().encode(value)
     return try #require(try JSONSerialization.jsonObject(with: data) as? [String: Any])
 }
 
 /// Encode, then decode, and hand back both the model and its wire object.
 private func roundTrip<T: Codable>(_ value: T) throws -> (model: T, wire: [String: Any]) {
-    let data = try JSONEncoder().encode(value)
-    return (try JSONDecoder().decode(T.self, from: data), try wireObject(value))
+    let data = try JSONCodec().encode(value)
+    return (try JSONCodec().decode(T.self, from: data), try wireObject(value))
 }
 
 @Suite("OpenAI DTOs")
@@ -387,14 +388,14 @@ struct OpenAIDTOTests {
     func jsonFragmentThrowsOnInvalidJSON() {
         let fragment = JSONFragment(rawJSON: "not-valid-json{")
         #expect(throws: (any Error).self) {
-            try JSONEncoder().encode(fragment)
+            try JSONCodec().encode(fragment)
         }
     }
 
     @Test("JSONFragment encodes valid JSON as a nested object")
     func jsonFragmentEncodesValidJSON() throws {
         let fragment = JSONFragment(rawJSON: fixtureToolSchema)
-        let data = try JSONEncoder().encode(fragment)
+        let data = try JSONCodec().encode(fragment)
         let decoded = try JSONSerialization.jsonObject(with: data) as? [String: Any]
         #expect(decoded?["type"] as? String == "object")
     }

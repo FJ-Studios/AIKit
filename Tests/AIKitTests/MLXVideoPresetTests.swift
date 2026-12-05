@@ -1,3 +1,4 @@
+import CoreKit
 import Foundation
 import Testing
 
@@ -80,8 +81,8 @@ struct MLXVideoPresetTests {
     @Test("A preset round-trips through Codable")
     func presetRoundTrips() throws {
         for preset in MLXVideoPreset.grid {
-            let data = try JSONEncoder().encode(preset)
-            #expect(try JSONDecoder().decode(MLXVideoPreset.self, from: data) == preset)
+            let data = try JSONCodec().encode(preset)
+            #expect(try JSONCodec().decode(MLXVideoPreset.self, from: data) == preset)
         }
     }
 
@@ -155,7 +156,7 @@ struct MLXVideoPresetTests {
                 {"width":480,"height":320,"numFrames":49,"fps":24,
                  "numInferenceSteps":30,"guidanceScale":5.0}
                 """
-            let options = try JSONDecoder().decode(
+            let options = try JSONCodec().decode(
                 VideoGenerationOptions.self,
                 from: Data(legacy.utf8)
             )

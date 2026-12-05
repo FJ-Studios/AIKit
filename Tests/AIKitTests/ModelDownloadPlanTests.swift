@@ -90,9 +90,9 @@ final class HubStub: NetworkProtocol, Sendable {
         paths.withLock { $0.append(path) }
         let data =
             path.contains("/tree/")
-            ? try JSONEncoder().encode(tree)
-            : try JSONEncoder().encode(model)
-        return try JSONDecoder().decode(T.self, from: data)
+            ? try JSONCodec().encode(tree)
+            : try JSONCodec().encode(model)
+        return try JSONCodec().decode(T.self, from: data)
     }
 }
 

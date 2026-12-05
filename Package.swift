@@ -103,7 +103,8 @@ let package = Package(
             ]
         ),
         .executableTarget(
-            name: "public-api-render"
+            name: "public-api-render",
+            dependencies: [.product(name: "CoreKit", package: "CoreKit")]
         ),
         .testTarget(
             name: "AIKitLiveTests",

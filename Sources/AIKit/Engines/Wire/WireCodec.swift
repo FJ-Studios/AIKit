@@ -1,3 +1,4 @@
+import CoreKit
 import Foundation
 import NetKit
 
@@ -137,7 +138,7 @@ extension WireCodec {
         context: WireReplyContext
     ) throws(AIKitError) -> T {
         do {
-            return try WireJSON.decoder().decode(type, from: data)
+            return try JSONCodec().decode(type, from: data)
         } catch {
             throw .replyUndecodable(target: context.target, reason: "\(error)")
         }
