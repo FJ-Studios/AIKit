@@ -73,7 +73,7 @@ struct HFModelInfo: Sendable, Codable, Equatable {
 
         return ModelDescriptor(
             id: ModelIdentifier(provider: "huggingface", modelId: modelId),
-            name: modelId.components(separatedBy: "/").last ?? modelId,
+            name: modelId.components(separatedBy: RoutePath.separator).last ?? modelId,
             author: author ?? "unknown",
             description: "HuggingFace model: \(modelId)",
             capabilities: capabilities,

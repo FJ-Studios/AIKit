@@ -144,7 +144,7 @@ public final class PerformanceStore: Sendable {
     static func modelIdentifier(from key: String) -> ModelIdentifier? {
         let parts = key.split(separator: "|", maxSplits: 1)
         guard let modelPart = parts.first else { return nil }
-        let modelParts = modelPart.split(separator: "/", maxSplits: 1)
+        let modelParts = modelPart.split(separator: Character(RoutePath.separator), maxSplits: 1)
         guard modelParts.count == 2 else { return nil }
         return ModelIdentifier(provider: String(modelParts[0]), modelId: String(modelParts[1]))
     }

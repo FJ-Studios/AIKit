@@ -210,12 +210,12 @@ public enum ClaudeSessionIndex {
     ) -> String? {
         guard slug.hasPrefix("-") else { return nil }
         let stripped = String(slug.dropFirst())
-        guard !stripped.isEmpty else { return "/" }
+        guard !stripped.isEmpty else { return RoutePath.separator }
 
         // Split on '-' and greedy-match longest existing prefix.
         // Recombine remaining tokens with '-' since they may be part of one segment.
         let tokens = stripped.split(separator: "-", omittingEmptySubsequences: false).map(String.init)
-        return walk(tokens: tokens, index: 0, prefix: "/", fileManager: fileManager)
+        return walk(tokens: tokens, index: 0, prefix: RoutePath.separator, fileManager: fileManager)
     }
 
     private static func walk(

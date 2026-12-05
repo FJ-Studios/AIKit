@@ -74,7 +74,7 @@ struct ClaudeSessionIndexTests {
         let entries = try ClaudeSessionIndex.scan(root: root)
         #expect(entries.count == 1)
         // The stored cwd wins over slug-decode fallback.
-        #expect(entries.first?.cwd == "/Users/anyone/does-not-need-to-exist")
+        #expect(entries.first?.cwd == fixturePath("Users", "anyone", "does-not-need-to-exist"))
     }
 
     @Test("scan() extracts the first user message as topic (AC-R2)")
@@ -164,8 +164,8 @@ struct ClaudeSessionIndexTests {
     func decodeSlugWalksRealDirs() throws {
         // Build /tmp/csi-decode-XYZ/a/.hidden/leaf and decode "-tmp-csi-decode-XYZ-a--hidden-leaf"
         let uuid = UUID().uuidString.prefix(8)
-        let base = "/tmp/csi-decode-\(uuid)"
-        let leaf = "\(base)/a/.hidden/leaf"
+        let base = fixturePath("tmp", "csi-decode-\(uuid)")
+        let leaf = fixtureAddress(base, "a", ".hidden", "leaf")
         try FileManager.default.createDirectory(atPath: leaf, withIntermediateDirectories: true)
         defer { try? FileManager.default.removeItem(atPath: base) }
 
@@ -221,9 +221,9 @@ struct ClaudeSessionIndexTests {
         let make: (TimeInterval) -> AgentSessionEntry = { seconds in
             AgentSessionEntry(
                 sessionID: "x",
-                jsonlPath: "/tmp/x.jsonl",
+                jsonlPath: fixturePath("tmp", "x.jsonl"),
                 projectSlug: "-tmp",
-                cwd: "/tmp",
+                cwd: fixturePath("tmp"),
                 mtime: base.addingTimeInterval(-seconds),
                 sizeBytes: 0,
                 firstMessageTopic: nil
@@ -240,7 +240,7 @@ struct ClaudeSessionIndexTests {
         let mk: (Int64) -> AgentSessionEntry = { bytes in
             AgentSessionEntry(
                 sessionID: "x",
-                jsonlPath: "/tmp/x.jsonl",
+                jsonlPath: fixturePath("tmp", "x.jsonl"),
                 projectSlug: "-tmp",
                 cwd: nil,
                 mtime: Date(),

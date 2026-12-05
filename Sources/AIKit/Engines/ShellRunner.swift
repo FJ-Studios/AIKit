@@ -100,7 +100,7 @@ enum ShellRunner {
     /// Check if a command exists in PATH.
     static func commandExists(_ name: String) -> Bool {
         let process = Process()
-        process.executableURL = URL(fileURLWithPath: "/usr/bin/which")
+        process.executableURL = URL(fileURLWithPath: RoutePath.absolute("usr", "bin", "which"))
         process.arguments = [name]
         process.standardOutput = Pipe()
         process.standardError = Pipe()
