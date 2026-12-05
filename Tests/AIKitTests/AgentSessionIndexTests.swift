@@ -262,12 +262,7 @@ struct ClaudeSessionIndexTests {
         return path
     }
 
-    /// One fake transcript to write: where it sits and what its first two
-    /// lines say.
-    ///
-    /// A value rather than six parameters, so the call sites read as the
-    /// fixture they are and the helper takes the two things that differ in
-    /// kind: the root it goes under, and the session itself.
+    /// One fake transcript to write: where it sits and what its first two lines say.
     private struct FakeSession {
         var slug: String
         var sessionID: String

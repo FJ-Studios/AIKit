@@ -4,20 +4,8 @@ import Testing
 
 @testable import AIKit
 
-// MARK: - AIProviderRepositoryTests
-//
-// T-AIL-45, W22 of spec ai-layer-aikit-core-2026-10-31 (BR-AIL-18, BR-AIL-20):
-// a TOML `[[providers]]` document decodes to entries IN FILE ORDER, and a bad
-// address refuses the whole file naming the entry.
-//
-// No test reaches a real provider or a real file (BR-AIL-12): every document
-// here is text, and the one that is written to disk goes to a per-test
-// temporary directory.
-
 @Suite("AIProviderRepository — settings in, entries out")
 struct AIProviderRepositoryTests {
-
-    // MARK: - Fixtures
 
     /// The operator's shape: local first, then a cloud entry with a key
     /// REFERENCE, then a second local server on the LAN.
@@ -75,16 +63,11 @@ struct AIProviderRepositoryTests {
 
     private struct RefusalExpected: Error {}
 
-    // MARK: - T-AIL-45: a document decodes in file order
-
     @Test("a TOML [[providers]] document decodes to entries in file order")
     func loadsFromTOML() async throws {
         let repository = try Self.makeSUT(Self.threeProviders)
         let entries = try await repository.list()
 
-        // ORDER, not a set: the file's order is the fallback order (BR-AIL-11),
-        // so a repository that returned a dictionary's values would have lost
-        // the operator's local-first decision.
         #expect(entries.map(\.id) == ["lmstudio-local", "claude-api", "lmstudio-desk"])
         #expect(
             entries.map(\.family) == [.openAIChat, .anthropicMessages, .lmStudioNative]
@@ -101,7 +84,6 @@ struct AIProviderRepositoryTests {
         #expect(local.address?.port == 1234)
         #expect(local.model == "devstral-small-2507")
         #expect(local.apiKeyRef == nil)
-        // Absent keys take the stated defaults, not zero.
         #expect(local.requestTimeout == AIProviderEntry.defaultRequestTimeout)
         #expect(local.streamLineByteCap == AIProviderEntry.defaultStreamLineByteCap)
 
@@ -112,9 +94,6 @@ struct AIProviderRepositoryTests {
 
     @Test("a row carries a key REFERENCE, never a key")
     func theRowCarriesAReference() async throws {
-        // BR-AIL-20. A row that held the secret would print it in every log
-        // line that prints an entry, and `api_key_ref` is the only field a
-        // document has for one.
         let repository = try Self.makeSUT(Self.threeProviders)
         let cloud = try await repository.get("claude-api")
         #expect(cloud.apiKeyRef == "broker://anthropic/api-key")
@@ -123,10 +102,6 @@ struct AIProviderRepositoryTests {
 
     @Test("the spellings already in operators' files still decode")
     func theOldKindSpellingsDecode() async throws {
-        // All 7 of the operator's existing provider profiles carry
-        // `openai-compatible`, written when nothing read `kind` at all. The ONE
-        // vocabulary maps it to the chat-completions family rather than failing
-        // a configuration that was valid yesterday.
         let repository = try Self.makeSUT(
             """
             [[providers]]
@@ -138,8 +113,6 @@ struct AIProviderRepositoryTests {
         )
         #expect(try await repository.get("legacy").family == .openAIChat)
     }
-
-    // MARK: - T-AIL-45: a bad address refuses the file, naming the entry
 
     @Test("a bad address refuses the whole file and names the entry and the value")
     func aBadAddressRefusesTheFile() throws {
@@ -179,9 +152,6 @@ struct AIProviderRepositoryTests {
         ]
     )
     func everyBadAddressIsRefused(_ address: String) throws {
-        // Six of these ten were EXECUTED against the wrong server by the shape
-        // this replaces, one of them carrying a bearer key (AIKit#18
-        // r4500281951). Here each one refuses the document.
         let refusal = try Self.refusal(
             of:
                 """
@@ -198,8 +168,6 @@ struct AIProviderRepositoryTests {
 
     @Test("an HTTP row with no address is refused rather than defaulted to this machine")
     func anHTTPRowNeedsAnAddress() throws {
-        // The `?? "127.0.0.1"` this replaces turned a row with no address into
-        // a request against the local machine.
         let refusal = try Self.refusal(
             of:
                 """
@@ -233,8 +201,6 @@ struct AIProviderRepositoryTests {
 
     @Test("two rows under one id are refused")
     func duplicateIDsAreRefused() throws {
-        // The second row silently wins every lookup keyed by id, so the first
-        // is configured and unreachable.
         let refusal = try Self.refusal(
             of:
                 """
@@ -262,8 +228,6 @@ struct AIProviderRepositoryTests {
         #expect(refusal.entry == nil)
     }
 
-    // MARK: - Local families
-
     @Test("a local row carries no address, and a local row that names one is refused")
     func aLocalRowHasNoAddress() async throws {
         let repository = try Self.makeSUT(
@@ -289,7 +253,6 @@ struct AIProviderRepositoryTests {
         #expect(options.workingDirectory == "/workspace")
         #expect(options.environment == ["CLAUDE_HOME": "/tmp/claude"])
 
-        // Reading it names the row rather than returning a placeholder.
         #expect(throws: AIKitError.self) { try entry.serverAddress() }
 
         let refusal = try Self.refusal(
@@ -324,9 +287,6 @@ struct AIProviderRepositoryTests {
 
     @Test("the typed CLI options build the config that used to parse them itself")
     func theOptionsBuildTheConfig() async throws {
-        // The two `kind` parsers are one now: this row was read by
-        // `AIProviderEntry`'s decoder, and `CLISubprocessProviderConfig` is
-        // built FROM it instead of parsing the same keys out of a dictionary.
         #if canImport(ShellKit)
             let repository = try Self.makeSUT(
                 """
@@ -343,15 +303,10 @@ struct AIProviderRepositoryTests {
             let config = CLISubprocessProviderConfig(options: options, defaultModel: entry.model)
             #expect(config.binary == "claude")
             #expect(config.defaultModel == "sonnet")
-            // And back again, so the two shapes agree in both directions.
             #expect(config.options == options)
-            // The literal is derived from the family, so the vocabularies
-            // cannot drift.
             #expect(CLISubprocessProviderConfig.kindLiteral == AIProviderFamily.cliSubprocess.rawValue)
         #endif
     }
-
-    // MARK: - RepositoryProtocol
 
     @Test("it is a CoreKit Repository keyed by the id the operator wrote")
     func itIsACoreKitRepository() async throws {
@@ -422,9 +377,6 @@ struct AIProviderRepositoryTests {
 
     @Test("the rows round trip back to a document")
     func theRowsRoundTrip() async throws {
-        // A host that edits providers has to write them back, so an entry that
-        // decoded must encode — including the address, which is a validated
-        // type in memory and a string on the wire.
         let repository = try Self.makeSUT(Self.threeProviders)
         let written = try JSONEncoder().encode(await repository.settings())
         let read = try JSONDecoder().decode(AIProviderSettings.self, from: written)
@@ -433,13 +385,8 @@ struct AIProviderRepositoryTests {
         #expect(read == (await repository.settings()))
     }
 
-    // MARK: - Loading from the URL the HOST chose
-
     @Test("it loads the document the host points it at, and names the path when it cannot")
     func itLoadsTheHostsFile() async throws {
-        // AIKit does not decide where this file lives (BR-AIL-20): the host
-        // passes a URL. The directory here is this test's own, so nothing
-        // touches the operator's home.
         let directory = URL(fileURLWithPath: NSTemporaryDirectory())
             .appending(path: "aikit-w22-\(UUID().uuidString)", directoryHint: .isDirectory)
         try FileManager.default.createDirectory(at: directory, withIntermediateDirectories: true)

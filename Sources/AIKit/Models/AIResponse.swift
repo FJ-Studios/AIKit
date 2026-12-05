@@ -8,29 +8,12 @@ public struct AIResponse: Sendable, Codable, Equatable {
     public var latencyMs: Int
     public var toolCalls: [AIToolCall]?
     /// The `AIProvider.id` that actually answered.
-    ///
-    /// After a fallback this is the provider that succeeded, not the one that
-    /// was asked first — which is the whole point of recording it: a response
-    /// that cannot name its author hides a misrouted request.
-    ///
-    /// Empty only when read from a payload written before provenance was
-    /// recorded; a live provider always fills it, because the memberwise
-    /// initialiser requires it.
     public var providerID: String
     /// Media the provider produced, by reference or by value.
     /// Empty for a text-only answer, which arrives in `content`.
     public var outputs: [AIOutput]
 
     /// Builds a response, naming the provider that produced it.
-    ///
-    /// `providerID` has no default on purpose. It carried `""` when provenance
-    /// was introduced, which meant a provider that forgot to name itself
-    /// compiled and shipped an anonymous answer — and after a fallback an
-    /// anonymous answer hides which provider actually served the request
-    /// (BR-AIL-06). Requiring it moves that from a runtime blank to a compile
-    /// error. Decoding keeps its tolerance: an *old stored payload* has no
-    /// provenance to give and must still be readable, which is
-    /// `init(from:)`'s job, not this one's.
     public init(
         content: String,
         model: String,
@@ -59,9 +42,8 @@ public struct AIResponse: Sendable, Codable, Equatable {
         case outputs
     }
 
-    /// Decodes a response, including one stored before `providerID` and
-    /// `outputs` existed. Responses are cached by callers, so a payload from an
-    /// earlier version must not throw on read: it simply has no provenance.
+    /// Decodes a response, including one stored before `providerID` and `outputs` existed. Responses are cached by
+    /// callers, so a payload from an earlier version must not throw on read: it simply has no provenance.
     public init(from decoder: Decoder) throws {
         let container = try decoder.container(keyedBy: CodingKeys.self)
         content = try container.decode(String.self, forKey: .content)
@@ -75,10 +57,6 @@ public struct AIResponse: Sendable, Codable, Equatable {
 }
 
 /// A media output produced by a provider.
-///
-/// The mirror of `AIInput`: a generated image, a rendered video, a transcript
-/// written to a file. Text that fits in a string belongs in
-/// `AIResponse.content` instead.
 public struct AIOutput: Sendable, Codable, Equatable {
     public var kind: AIMediaKind
     public var source: AIMediaSource
@@ -115,10 +93,6 @@ public struct AIOutput: Sendable, Codable, Equatable {
 /// A tool call returned by the model.
 public struct AIToolCall: Sendable, Codable, Equatable {
     /// The server-assigned ID for this call.
-    ///
-    /// Required when the caller needs to send a tool result back: the tool
-    /// message's `toolCallId` must echo this value. `nil` only when read from
-    /// a payload written before the field existed.
     public var id: String?
     public var name: String
     public var arguments: String
@@ -145,11 +119,6 @@ public struct AIToolCall: Sendable, Codable, Equatable {
 }
 
 /// Token usage statistics.
-///
-/// A count is `nil` when the provider did not report it. It is never 0 by
-/// default: a missing count read as zero silently under-charges a budget and
-/// passes a limit check, so a consumer that needs a number decides explicitly
-/// how to treat `nil`.
 public struct TokenUsage: Sendable, Codable, Equatable {
     public var prompt: Int?
     public var completion: Int?

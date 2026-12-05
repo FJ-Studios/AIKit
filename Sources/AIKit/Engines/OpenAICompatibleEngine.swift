@@ -1,19 +1,7 @@
 import Foundation
 import NetKit
 
-/// Discovers what an OpenAI-compatible server serves, and builds a provider per
-/// model.
-///
-/// A `RuntimeEngine`, not a provider: the chat half it used to carry is
-/// ``HTTPAIProvider`` with the `openai-chat` codec now, so what remains here is
-/// the model catalogue — `GET /v1/models`, and one provider per descriptor.
-/// Works with OpenAI, LM Studio, Ollama, and any server exposing that surface.
-///
-/// The address is an ``AIServerAddress``, validated once in `init`. What that
-/// replaces was the defect: `URLComponents(string: baseURL)?.scheme ?? "http"`
-/// with `?.host ?? "127.0.0.1"`, which turned any unparseable configuration
-/// into a request against the local machine, bearer key included
-/// (AIKit#18 r4500281951).
+/// Discovers what an OpenAI-compatible server serves, and builds a provider per model.
 final class OpenAICompatibleEngine: RuntimeEngine, @unchecked Sendable {
     let id: String
     let displayName: String
@@ -22,22 +10,11 @@ final class OpenAICompatibleEngine: RuntimeEngine, @unchecked Sendable {
     /// The server root. Validated, never defaulted (BR-AIL-18).
     let address: AIServerAddress
     private let apiKey: String?
-    /// The ONE transport: discovery sends on it, and so does every provider
-    /// this engine builds.
-    ///
-    /// It is an ``AIHTTPTransport`` rather than a bare `NetworkProtocol`
-    /// because a provider needs the status-and-stream surface. A first draft of
-    /// this wave took `NetworkProtocol` and fell back to the production
-    /// transport when it was not one — and the tests, which injected NetKit's
-    /// `MockNetworkService`, silently talked to the operator's live LM Studio
-    /// and to api.openai.com. A seam that can be half-injected is not a seam
-    /// (BR-AIL-12).
+    /// The ONE transport: discovery sends on it, and so does every provider this engine builds.
     private let transport: any AIHTTPTransport
     private var _loadedModels: [ModelIdentifier] = []
 
     /// - Throws: ``AIKitError/invalidServerAddress(value:reason:)`` when
-    ///   `baseURL` is not a server root — naming the value, so a configuration
-    ///   mistake is reported where it was written rather than sent somewhere.
     init(
         id: String = "openai-compatible",
         displayName: String = "OpenAI Compatible",
@@ -74,13 +51,6 @@ final class OpenAICompatibleEngine: RuntimeEngine, @unchecked Sendable {
                 sizeBytes: 0,
                 architecture: "unknown",
                 domain: inferDomain(from: model.id),
-                // The model does not leave this network, which is what a
-                // reader of `isLocal` is asking. Read from
-                // ``AIServerAddress/reach``, not from a substring test on the
-                // host: `host == "127.0.0.1" || host == "localhost"` called
-                // the Mac on the desk at `192.168.1.42` — or at
-                // `studio.local` — a cloud model (AIKit#18, panel finding on
-                // `OpenAICompatibleEngine.swift:62`).
                 isLocal: address.reach != .remote,
                 tags: []
             )

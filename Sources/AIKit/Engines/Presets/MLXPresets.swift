@@ -1,27 +1,6 @@
 import Foundation
 
-// MARK: - The video preset grid
-//
-// W25 of spec `ai-layer-aikit-core-2026-10-31`. Before this, a video request's
-// geometry was six loose integers on `VideoGenerationOptions` (width, height,
-// numFrames, fps, …) with two hand-written presets beside them, so "480x320 at
-// 24 fps" and "1280x720 at 24 fps" were the only shapes anybody could ask for
-// without spelling four numbers, and nothing could refuse a shape the hardware
-// cannot serve — a 4K request on an iPhone was accepted and then simply never
-// finished.
-//
-// These types are DELIBERATELY outside any platform gate. They are data: a
-// resolution, a frame rate, and the product of the two. `DeviceCapability`
-// refuses a combination on every host, including the ones with no MLX at all
-// (BR-AIL-02), so the grid has to exist where ShellKit and MLX do not.
-
-// MARK: - VideoResolution
-
 /// The frame geometries AIKit generates video at.
-///
-/// Three, not an open `(width, height)` pair: a resolution is a choice from a
-/// closed set the models are trained for, and an arbitrary pair invites the
-/// 481x321 that no model serves and no ceiling describes.
 public enum VideoResolution: String, Sendable, Codable, Hashable, CaseIterable {
 
     /// 1280 × 720.
@@ -64,12 +43,7 @@ public enum VideoResolution: String, Sendable, Codable, Hashable, CaseIterable {
     }
 }
 
-// MARK: - VideoFrameRate
-
 /// The frame rates AIKit generates video at.
-///
-/// The raw value IS the rate in frames per second, so a caller never converts
-/// and the CLI argument is the raw value unchanged.
 public enum VideoFrameRate: Int, Sendable, Codable, Hashable, CaseIterable {
 
     /// 24 fps — cinema.
@@ -84,25 +58,15 @@ public enum VideoFrameRate: Int, Sendable, Codable, Hashable, CaseIterable {
     /// 120 fps — slow motion at half speed.
     case fps120 = 120
 
-    /// 240 fps — slow motion at an eighth speed. No shipped Apple silicon is
-    /// budgeted for this above 720p; it is in the grid because the enum
-    /// describes what can be ASKED for, and ``DeviceCapability`` is what
-    /// answers.
+    /// 240 fps — slow motion at an eighth speed. No shipped Apple silicon is budgeted for this above 720p; it is in the
+    /// grid because the enum describes what can be ASKED for, and ``DeviceCapability`` is what answers.
     case fps240 = 240
 
     /// Frames per second.
     public var framesPerSecond: Int { rawValue }
 }
 
-// MARK: - MLXVideoPreset
-
 /// One video shape: a resolution and a frame rate.
-///
-/// The unit `DeviceCapability` refuses on, and the unit a caller names instead
-/// of four integers. Its ``pixelsPerSecond`` is the one number that orders the
-/// grid, because generation cost scales with pixels emitted per second of
-/// output rather than with either dimension alone — which is why 720p at 240
-/// fps is more expensive than 1080p at 60.
 public struct MLXVideoPreset: Sendable, Codable, Hashable {
 
     /// Frame geometry.
@@ -122,10 +86,6 @@ public struct MLXVideoPreset: Sendable, Codable, Hashable {
     }
 
     /// Frames needed for `seconds` of video at this rate.
-    ///
-    /// - Parameter seconds: duration in seconds; values below one frame's worth
-    ///   still produce one frame, because a zero-frame generation is not a
-    ///   video and the CLI would reject it.
     public func numFrames(seconds: Double) -> Int {
         max(1, Int((Double(frameRate.framesPerSecond) * seconds).rounded()))
     }
@@ -134,8 +94,6 @@ public struct MLXVideoPreset: Sendable, Codable, Hashable {
     public var displayName: String {
         "\(resolution.displayName)\(frameRate.framesPerSecond)"
     }
-
-    // MARK: Named points on the grid
 
     /// 1080p at 30 fps — the default shape, and the ceiling of the current
     /// iPhone line.
@@ -148,16 +106,10 @@ public struct MLXVideoPreset: Sendable, Codable, Hashable {
     public static let cinema = MLXVideoPreset(resolution: .uhd4K, frameRate: .fps60)
 
     /// Every resolution × frame-rate combination, resolution-major.
-    ///
-    /// The full cross product, generated rather than listed: a listed grid
-    /// drifts from the enums the moment either gains a case, and
-    /// ``MLXVideoPresetTests`` pins the count to `resolutions × rates`.
     public static let grid: [MLXVideoPreset] = VideoResolution.allCases.flatMap { resolution in
         VideoFrameRate.allCases.map { MLXVideoPreset(resolution: resolution, frameRate: $0) }
     }
 }
-
-// MARK: - Video model catalog
 
 #if canImport(Darwin)
 

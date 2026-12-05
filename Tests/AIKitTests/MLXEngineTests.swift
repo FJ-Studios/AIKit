@@ -4,16 +4,6 @@ import Testing
 
 @testable import AIKit
 
-// macOS ONLY, and by compile-time exclusion rather than a skip trait (W30 of
-// spec ai-layer-aikit-core-2026-10-31).
-//
-// Every type under test here is itself behind `#if os(macOS)` in Sources —
-// `MLXEngine` (a subprocess engine over mlx_lm.server), `ShellRunner` and
-// `VideoGenerationOptions`. A `.disabled` trait names a reason for a test that
-// EXISTS and must not run; these tests cannot be compiled on Linux at all,
-// because the names they call do not exist there. The suite is not deleted and
-// not weakened: on macOS it is byte-for-byte what it was, and the macOS floor
-// (`expected_test_min` on scope AIKitAll) is unchanged.
 #if os(macOS)
 
     @Suite("MLXEngine")
@@ -95,7 +85,6 @@ import Testing
                 #expect(ids.contains("ltx-2"))
                 #expect(ids.contains("wan2.1-i2v-14b"))
 
-                // All video models should have video domain.
                 for model in catalog {
                     #expect(model.domain == .video)
                     #expect(model.capabilities.contains(.videoGeneration))
@@ -123,21 +112,16 @@ import Testing
             #expect(engine.loadedModels().isEmpty)
         }
 
-        // MARK: - W2: AICapabilities.synthesis
-
         @Test("AICapabilities.synthesis has distinct raw value")
         func synthesisBitDistinct() {
             let caps: AICapabilities = [.textGeneration, .videoGeneration, .synthesis]
             #expect(caps.contains(.synthesis))
             #expect(caps.contains(.textGeneration))
             #expect(caps.contains(.videoGeneration))
-            // Distinct from all prior flags
             let without = AICapabilities.synthesis
             #expect(!without.contains(.textGeneration))
             #expect(!without.contains(.videoGeneration))
         }
-
-        // MARK: - W2: MLXEngine LLM loadModel
 
         #if canImport(Darwin) && arch(arm64)
             @Test("loadModel LLM domain returns provider advertising synthesis")
@@ -168,14 +152,11 @@ import Testing
             func detectCapabilitiesIncludesSynthesis() throws {
                 let engine = MLXEngine(serverAddress: try makeFixtureMLXAddress())
                 let caps = engine.detectCapabilities()
-                // On arm64 with python3 available, synthesis is advertised.
                 if ShellRunner.commandExists("python3") {
                     #expect(caps.contains(.synthesis))
                 }
             }
         #endif
-
-        // MARK: - W2: ProviderRouter synthesis fast-path
 
         @Test("ProviderRouter routeSmart prefers MLX provider for mlx model requests")
         func routerPrefersMlxForSynthesis() async {

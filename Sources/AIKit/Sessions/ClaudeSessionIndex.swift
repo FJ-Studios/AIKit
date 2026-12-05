@@ -27,7 +27,6 @@ import Foundation
 // must depend on `AgentSessionIndexProvider` (ShiKit/Agent/
 // AgentSessionIndexProvider.swift) — a gemma-4 / KIMI-K3 / any-provider
 // session store plugs in as another conformer. The provider family's final
-// home is the AIKit SPM (shikki-io/AIKit); it migrates there with the
 // extraction epic (plan 34bd228b).
 
 // MARK: - AgentSessionEntry
@@ -110,11 +109,6 @@ public struct AgentSessionEntry: Equatable, Sendable {
 public enum ClaudeSessionIndex {
 
     /// Default projects root (`~/.claude/projects`).
-    ///
-    /// Composed component by component (W25), not from a `".claude/projects"`
-    /// literal: a string with separators in it is a POSIX path pretending to be
-    /// portable. The location is Claude Code's own convention, so it is
-    /// home-relative rather than resolved through AIKit's path owners.
     public static var defaultRoot: String {
         FileManager.default.homeDirectoryForCurrentUser
             .appending(path: ".claude")
@@ -302,16 +296,6 @@ public enum ClaudeSessionIndex {
     }
 
     /// The character a JSON `\`-escape stands for.
-    ///
-    /// Split out of ``extractStringField(json:key:)`` so the scanner is one
-    /// loop over three cases and this table is a table. It carried the
-    /// scanner's cyclomatic complexity to 12 while adding no decision to the
-    /// scan itself.
-    ///
-    /// An unknown escape yields the character as written, which is what the
-    /// transcript lines this reads actually need: `\u` sequences are not
-    /// decoded (no transcript field has one), and dropping the pair entirely
-    /// would silently shorten a topic.
     private static func unescaped(_ escape: Character) -> Character {
         switch escape {
         case "n": "\n"

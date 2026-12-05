@@ -157,13 +157,7 @@ struct HuggingFaceClient: Sendable {
         return result
     }
 
-    /// Every file in a model repository, with the checksum the hub published
-    /// for it.
-    ///
-    /// This is what `ModelStore` verifies against, so it is the live source of
-    /// the two digests `ModelFileDigest` describes: `lfs.oid` (SHA-256) for an
-    /// LFS-tracked file, the tree's own `oid` (git blob SHA-1) otherwise.
-    /// Directories are dropped — only files are downloaded or verified.
+    /// Every file in a model repository, with the checksum the hub published for it.
     func files(repoId: String, revision: String = "main") async throws -> [ModelFile] {
         let endpoint = HuggingFaceEndPoint.listTree(id: repoId, revision: revision)
         let entries: [HFTreeEntry] = try await networkService.sendRequest(endpoint: endpoint)
@@ -171,14 +165,6 @@ struct HuggingFaceClient: Sendable {
     }
 
     /// The download URL for one file in a model repo.
-    ///
-    /// Built by ``HuggingFaceEndPoint/resolveFile(id:revision:filename:)``
-    /// through NetKit, not by interpolating a host and a path here
-    /// (AIKit#18 r4500469694). That also removes the force-unwrap this had: a
-    /// repo id or filename with a character a URL cannot carry used to crash
-    /// the process, and now reports itself.
-    ///
-    /// - Throws: `NetworkError.invalidURL` when the pieces form no URL.
     func downloadURL(repoId: String, filename: String, revision: String = "main") throws -> URL {
         let request = try networkService.createRequest(
             endPoint: HuggingFaceEndPoint.resolveFile(id: repoId, revision: revision, filename: filename)
@@ -190,15 +176,7 @@ struct HuggingFaceClient: Sendable {
     }
 }
 
-// MARK: - Tree entry
-
 /// One entry of `/api/models/<id>/tree/<revision>`.
-///
-/// Shape measured on 2026-10-31 against
-/// `mlx-community/Mistral-7B-Instruct-v0.3-4bit`: `lfs` is present on
-/// `model.safetensors` and `tokenizer.model` and absent on every JSON file, so
-/// it is decoded as optional and its absence means "not LFS-tracked", never
-/// "unknown".
 struct HFTreeEntry: Sendable, Decodable {
     struct LFS: Sendable, Decodable {
         let oid: String

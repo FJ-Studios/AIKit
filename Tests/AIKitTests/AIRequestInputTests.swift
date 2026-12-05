@@ -4,13 +4,10 @@ import Testing
 
 @testable import AIKit
 
-/// W2 of spec ai-layer-aikit-core-2026-10-31: a request carries media inputs
-/// (BR-AIL-05) and a response names who answered (BR-AIL-06), without
-/// invalidating a payload a caller stored before either field existed.
+/// W2 of spec ai-layer-aikit-core-2026-10-31: a request carries media inputs (BR-AIL-05) and a response names who
+/// answered (BR-AIL-06), without invalidating a payload a caller stored before either field existed.
 @Suite("AIRequest inputs and AIResponse provenance")
 struct AIRequestInputTests {
-
-    // MARK: - Fixtures
 
     /// Exactly what the pre-W2 encoder wrote for a fully populated request:
     /// no `inputs` key, because the field did not exist.
@@ -46,8 +43,6 @@ struct AIRequestInputTests {
         return try JSONDecoder().decode(T.self, from: data)
     }
 
-    // MARK: - T-AIL-03 — a stored payload stays readable
-
     @Test("A request stored before inputs existed still decodes, with no inputs")
     func decodesOldPayload() throws {
         let data = Data(legacyRequestJSON.utf8)
@@ -55,7 +50,6 @@ struct AIRequestInputTests {
         let decoded = try JSONDecoder().decode(AIRequest.self, from: data)
 
         #expect(decoded.inputs.isEmpty)
-        // Every pre-existing field survives the custom decoder.
         #expect(decoded.messages.count == 2)
         #expect(decoded.messages[0].role == .system)
         #expect(decoded.messages[1].content == "Hello")
@@ -89,7 +83,6 @@ struct AIRequestInputTests {
 
         let decoded = try JSONDecoder().decode(AIResponse.self, from: data)
 
-        // The silent-fail this guards: a cache read throwing on an old row.
         #expect(decoded.providerID.isEmpty)
         #expect(decoded.outputs.isEmpty)
         #expect(decoded.content == "Hello!")
@@ -97,8 +90,6 @@ struct AIRequestInputTests {
         #expect(decoded.tokensUsed.total == 15)
         #expect(decoded.latencyMs == 42)
     }
-
-    // MARK: - T-AIL-04 — both input forms round trip
 
     @Test("An input carried by URL round trips")
     func carriesURL() throws {
@@ -192,8 +183,6 @@ struct AIRequestInputTests {
         #expect(source?.keys.contains("data") == false)
     }
 
-    // MARK: - Outputs mirror inputs (BR-AIL-05)
-
     @Test("Outputs round trip in both forms")
     func carriesOutputs() throws {
         let rendered = URL(fileURLWithPath: "/tmp/out.mp4")
@@ -217,8 +206,6 @@ struct AIRequestInputTests {
         #expect(decoded.outputs[0].mimeType == "video/mp4")
         #expect(decoded.outputs[1].data == Data([0x01, 0x02]))
     }
-
-    // MARK: - BR-AIL-06 — a response names who answered
 
     @Test("A response round trips its provenance")
     func responseCarriesProvenance() throws {
@@ -264,8 +251,6 @@ struct AIRequestInputTests {
 
         #expect(response.providerID == "some-other-provider")
     }
-
-    // MARK: - An input survives the trip to a provider
 
     @Test("The inputs a caller attached reach the provider intact")
     func inputsReachTheProvider() async throws {

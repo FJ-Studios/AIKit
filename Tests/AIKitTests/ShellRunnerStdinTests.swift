@@ -5,16 +5,6 @@ import Testing
 
 #if os(macOS)
     /// Covers the descriptor ``ShellRunner`` hands a child as stdin.
-    ///
-    /// A child that inherits the caller's stdin reads a descriptor the caller
-    /// does not control: under a test runner or a daemon that is a pipe, and a
-    /// tool which reads stdin before working blocks on it until the far end
-    /// closes. The null device is a character device and is writable, which a
-    /// pipe read-end is neither — so that pair is what the child reports.
-    ///
-    /// "Reads empty" is deliberately NOT the only assertion: a pipe whose write
-    /// end is already closed also reads empty, and would pass it while still
-    /// being the wrong descriptor.
     @Suite("ShellRunner stdin", .timeLimit(.minutes(1)))
     struct ShellRunnerStdinTests {
 
@@ -38,9 +28,6 @@ import Testing
 
         @Test("stream gives the child the null device as stdin")
         func streamUsesNullDevice() async throws {
-            // The sink is the platform's own lock over its state, because the
-            // callback is `@Sendable` and arrives on a readability handler's
-            // thread rather than this test's.
             let lines = OSAllocatedUnfairLock(initialState: [String]())
 
             let result = try await ShellRunner.stream("/bin/sh", arguments: ["-c", Self.probe]) { line in

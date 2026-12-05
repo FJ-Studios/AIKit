@@ -4,35 +4,13 @@ import Testing
 
 @testable import AIKit
 
-// MARK: - HTTPAIProviderTests
-//
-// T-AIL-41 and T-AIL-42. BR-AIL-15: one entry point. BR-AIL-19: a non-2xx is an
-// error on BOTH paths, carrying the status, the server's text and the target,
-// and its fallback eligibility comes from its case — never from a prefix of a
-// message.
-//
-// The defect this replaces is specific: `OpenAIProvider.stream` handed its
-// `URLRequest` to a `URLSessionDataDelegate` that was only ever given BYTES, so
-// a 401, a 429 or a 500 arrived as a body the SSE parser found no `data:` lines
-// in, and the stream finished as an EMPTY SUCCESS. A caller saw no text and no
-// error, and a fallback chain never fired.
-
 /// The statuses the panel named, with whether a chain may fall back on them.
-///
-/// W24: the case carries the server's MESSAGE, and the envelope around it is
-/// minted by ``mintErrorReply`` from ``FixtureWireError`` — so the shape of an
-/// error body is stated in one place for the whole suite instead of once per
-/// row.
 struct StatusCase: Sendable, CustomTestStringConvertible {
     let status: Int
     let message: String
     let fallbackEligible: Bool
 
     /// The wire body a server sends for this status.
-    ///
-    /// Throwing rather than `try?`-and-a-default: a swallowed minting failure
-    /// would make this `""` on BOTH sides of every `body == statusCase.body`
-    /// assertion below, and the suite would pass having sent nothing.
     var body: String {
         get throws { try mintErrorReply(message) }
     }
@@ -73,8 +51,6 @@ struct HTTPAIProviderStatusTests {
     func streamThrowsOnNonSuccess(statusCase: StatusCase) async throws {
         let network = MockHTTPTransport()
         network.answer(json: try statusCase.body, status: statusCase.status)
-        // Lines are configured and must NOT be reached: the status decides
-        // first.
         network.lines = capturedChatSSELines
         let provider = try makeProvider(network: network)
 
@@ -120,9 +96,6 @@ struct HTTPAIProviderStatusTests {
 
     @Test("the same status is the same verdict whatever the body says", arguments: statusCases)
     func theBodyDoesNotChangeTheVerdict(statusCase: StatusCase) throws {
-        // The failure mode this pins: `LMStudioProvider` used to decide
-        // fallback with `message.hasPrefix(…)`, so one wire event got two
-        // verdicts depending on how its sentence had been composed.
         let target = try makeFixtureContext(family: .openAIChat, route: "/v1/chat/completions").target
         for body in ["", "anything at all", "LM Studio answered with no content"] {
             let error = AIKitError.http(status: statusCase.status, body: body, target: target)
@@ -154,13 +127,8 @@ struct HTTPAIProviderStatusTests {
         #expect(try await provider.complete(request: makeFixtureRequest()).content == "pong")
     }
 
-    // MARK: - The bounded buffer
-
     @Test("a newline-free body does not grow the stream buffer past the cap")
     func aNewlineFreeBodyIsCapped() async throws {
-        // The reader this replaces appended every chunk to an unbounded `Data`
-        // and re-decoded the WHOLE buffer per chunk, so a 200 carrying a
-        // newline-free error body grew without limit.
         let cap = 512
         let network = MockHTTPTransport()
         network.status = 200
@@ -228,8 +196,6 @@ struct HTTPAIProviderStatusTests {
         #expect(thrown is URLError)
     }
 
-    // MARK: - Helpers
-
     private func makeProvider(
         network: MockHTTPTransport,
         streamLineByteCap: Int = AIProviderEntry.defaultStreamLineByteCap
@@ -242,17 +208,11 @@ struct HTTPAIProviderStatusTests {
     }
 }
 
-// MARK: - T-AIL-42
-
 @Suite("HTTPAIProviderTests — every family has a production caller")
 struct HTTPAIProviderFamilyTests {
 
     @Test("an entry alone builds a working provider, for every HTTP family", arguments: wireFamilyFixtures)
     func anEntryAloneBuildsAWorkingProvider(fixture: WireFamilyFixture) async throws {
-        // This is the init W22's repository calls, once per `[[providers]]`
-        // row: the family is resolved to its codec HERE, and nothing above
-        // this line knows a wire standard (BR-AIL-15). Three of the four
-        // families had no production caller at all before this wave.
         let network = MockHTTPTransport()
         network.answer(json: fixture.reply)
         let provider = try HTTPAIProvider(
@@ -292,7 +252,6 @@ struct HTTPAIProviderFamilyTests {
         for family in AIProviderFamily.httpFamilies {
             #expect(AIProviderFamily(kind: family.rawValue) == family)
         }
-        // The spellings already written in operators' `providers.toml`.
         #expect(AIProviderFamily(kind: "openai-compatible") == .openAIChat)
         #expect(AIProviderFamily(kind: "openai") == .openAIChat)
         #expect(AIProviderFamily(kind: "lmstudio") == .openAIChat)
@@ -317,8 +276,6 @@ struct HTTPAIProviderFamilyTests {
 
     @Test("one server backs two families, and the entry decides which route each takes")
     func oneServerBacksTwoFamilies() async throws {
-        // The whole argument for declaring a family separately from a server:
-        // the operator's LM Studio answers all four on one port, measured.
         let chatNetwork = MockHTTPTransport()
         chatNetwork.answer(json: capturedChatCompletionsReply)
         let chat = try HTTPAIProvider(
@@ -365,15 +322,11 @@ struct HTTPAIProviderFamilyTests {
         let response = try await provider.complete(request: makeFixtureRequest())
         let body = try fixtureBodyObject(try #require(network.sentRequest))
         #expect(body["model"] as? String == "asked-for-this")
-        // Measured: this surface ignores an unknown model and answers with
-        // whatever is loaded, so the reply's name is the honest one.
         #expect(response.model == capturedModel)
     }
 
     @Test("an unencodable request body throws and sends nothing", arguments: wireFamilyFixtures)
     func anUnencodableBodyThrowsAndSendsNothing(fixture: WireFamilyFixture) async throws {
-        // A tool schema that is not JSON. The body cannot be built, so nothing
-        // may be sent — a bodyless request would read as a server fault.
         let network = MockHTTPTransport()
         network.answer(json: fixture.reply)
         let provider = HTTPAIProvider(
@@ -409,8 +362,6 @@ struct HTTPAIProviderFamilyTests {
             model: "m",
             requestTimeout: 420
         )
-        // 300 rather than URLSession's 60 is the default a cold local model
-        // needs; an entry may raise it.
         #expect(AIProviderEntry.defaultRequestTimeout == 300)
         let transport = URLSessionHTTPTransport(timeout: entry.requestTimeout)
         let request = try transport.createRequest(

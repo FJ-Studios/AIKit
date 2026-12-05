@@ -3,56 +3,10 @@ import Testing
 
 @testable import AIKit
 
-// MARK: - The no-localhost-fallback ratchet
-//
-// T-AIL-44, the kagami scope `AIKitNoLocalhostFallback`. BR-AIL-18: "There is
-// no `?? "http"`, no `?? "127.0.0.1"`, no localhost fallback anywhere in
-// Sources."
-//
-// WHY A RATCHET AND NOT A CODE REVIEW. The pattern this forbids is not a typo,
-// it is a habit, and it reads as defensive programming on the way in. Six of
-// the panel's ten bad addresses were EXECUTED against the operator's own
-// machine because `URLComponents(string:)?.scheme ?? "http"` and
-// `?.host ?? "127.0.0.1"` answered "this string is not an address" with "then
-// use the local one" — and one of those requests carried a bearer key
-// (AIKit#18 r4500281951, r4500300887). Deleting the four occurrences fixes
-// today; this file is what makes the fifth one fail a gate.
-//
-// WHAT IS SCANNED. `Sources/`, every target, with COMMENTS REMOVED first. The
-// files that deleted these fallbacks document what they deleted — quoting
-// `?? "http://localhost:8080"` in a doc comment is how the next reader learns
-// why the expression ends where it does — and a ratchet that counted its own
-// documentation would force that explanation out of the repo. Comment
-// stripping is string-literal aware on purpose: `"http://127.0.0.1"` contains
-// `//`, so a naive "cut at the first //" would truncate the very line it has
-// to inspect and the ratchet would pass by missing it.
-//
-// WHAT IS NOT SCANNED, and the judgment call in it. A `??` whose right-hand
-// side is a localhost literal is a fallback: it answers an absent or
-// unparseable value with the local machine. A DECLARED address is not —
-// `OpenAICompatibleEngine.lmStudio()` and `MCPEngine.koharu(port:)` are
-// factories for a local server, named after it, and their default argument is
-// that server's address rather than a rescue from a missing one. Those
-// literals stay, and this comment is the record that they were looked at
-// rather than overlooked. If a later wave wants them gone too, the rule to add
-// is "no address literal in a default argument", which is a different rule
-// from this one.
-
 @Suite("No localhost fallback, and no route literal, anywhere in Sources")
 struct NoLocalhostFallbackRatchetTests {
 
-    // MARK: - The rules
-
     /// The string literals on the right-hand side of a `??` in `text`.
-    ///
-    /// A function rather than a stored `Regex`, because a `Regex` is not
-    /// `Sendable` and a `static let` holding one is a data race under strict
-    /// concurrency.
-    ///
-    /// It matches `?? "http"`, `?? "http://localhost:8080"`,
-    /// `?? "http://127.0.0.1:1234"` and `?? "localhost"` alike, because what
-    /// makes them one defect is the shape — an absent address answered with a
-    /// literal one — not the spelling of the host.
     static func fallbackLiterals(in text: some StringProtocol) -> [String] {
         String(text).matches(of: #/\?\?\s*"(?<literal>[^"\n]*)"/#).map { String($0.output.literal) }
     }
@@ -70,8 +24,6 @@ struct NoLocalhostFallbackRatchetTests {
     /// Route prefixes that belong to an endpoint enum and nowhere else
     /// (BR-AIL-09, BR-AIL-16).
     static let routeLiterals = ["\"/v1", "\"/api/v1"]
-
-    // MARK: - T-AIL-44
 
     @Test("no ?? falls back to a host literal in Sources")
     func noLocalhostFallback() throws {
@@ -98,15 +50,6 @@ struct NoLocalhostFallbackRatchetTests {
 
     @Test("no route literal is written outside Sources/AIKit/Engines/Endpoints")
     func noRouteLiteralOutsideEndpoints() throws {
-        // The second half of T-AIL-44. A route belongs to its `EndPoint` enum:
-        // the concatenation this forbids is the one that produced
-        // `http://host:1234/v1/v1/models` in `ProviderHealthCheck` and
-        // reported a healthy server as down.
-        //
-        // `Registry/Endpoints/` is allowed for the same reason
-        // `Engines/Endpoints/` is: `HuggingFaceEndPoint` lives there and is an
-        // endpoint enum, so the rule is "an Endpoints directory", which is
-        // also how the W20 enforcer spells it.
         var offenders: [String] = []
 
         for file in try Self.swiftFiles(under: Self.sourcesRoot) {
@@ -122,11 +65,6 @@ struct NoLocalhostFallbackRatchetTests {
 
     @Test("the forbidden shapes are still recognised, so a pass means a clean tree")
     func theRatchetStillCatchesWhatItIsFor() throws {
-        // A ratchet that has stopped matching passes forever. These are the
-        // four expressions W21 deleted, fed back through the same two rules:
-        // if the detector has rotted, this test goes red instead of the gate
-        // going quietly green (BR-EC-02 — the enforcer is verified, not
-        // assumed).
         let deleted = [
             #"self.baseURL = baseURL ?? env["LMSTUDIO_URL"] ?? "http://127.0.0.1:1234""#,
             #"ProcessInfo.processInfo.environment["MLX_LM_BASE_URL"] ?? "http://localhost:8080""#,
@@ -141,8 +79,6 @@ struct NoLocalhostFallbackRatchetTests {
             )
         }
 
-        // And the shapes it must NOT flag, so the rule stays usable: a
-        // non-address fallback, and a declared address that is not a fallback.
         let allowed = [
             #"self.model = model ?? "local-model""#,
             #"public static func lmStudio(baseURL: String = "http://127.0.0.1:1234")"#,
@@ -160,25 +96,19 @@ struct NoLocalhostFallbackRatchetTests {
 
     @Test("the scan actually read the Sources tree")
     func theScanFoundFiles() throws {
-        // The silent-fail this closes: a wrong root makes both rules pass on
-        // an empty file list, and the scope reports green having inspected
-        // nothing. The floor is well under the real count (76 at W21) so a
-        // deleted file never turns this red for the wrong reason.
         let files = try Self.swiftFiles(under: Self.sourcesRoot)
         #expect(files.count >= 50, "only \(files.count) Swift files found under \(Self.sourcesRoot.path)")
         #expect(files.contains { $0.lastPathComponent == "AIServerAddress.swift" })
     }
 
-    // MARK: - Scanning
-
     /// `Sources/`, found from this file rather than from the process's working
     /// directory, which a test runner does not promise.
     static var sourcesRoot: URL {
-        URL(fileURLWithPath: #filePath)  // Tests/AIKitTests/Wire/<self>.swift
-            .deletingLastPathComponent()  // Wire
-            .deletingLastPathComponent()  // AIKitTests
-            .deletingLastPathComponent()  // Tests
-            .deletingLastPathComponent()  // <root>
+        URL(fileURLWithPath: #filePath)
+            .deletingLastPathComponent()
+            .deletingLastPathComponent()
+            .deletingLastPathComponent()
+            .deletingLastPathComponent()
             .appendingPathComponent("Sources")
     }
 
@@ -200,19 +130,12 @@ struct NoLocalhostFallbackRatchetTests {
         return walker.compactMap { $0 as? URL }.filter { $0.pathExtension == "swift" }
     }
 
-    /// `source` with every comment replaced by spaces and every newline kept,
-    /// so a match's line number is still the file's line number.
-    ///
-    /// String-literal aware, which is the whole difficulty: `"http://host"`
-    /// carries a `//`, and a stripper that cut there would hide exactly the
-    /// literals this file exists to find. Handles `//`, `/* */` (nested, as
-    /// Swift allows), `"…"` with escapes, and `"""…"""`.
+    /// `source` with every comment replaced by spaces and every newline kept, so a match's line number is still the
+    /// file's line number.
     static func codeOnly(_ source: String) -> String {
         var scanner = CommentStripper(source: source)
         return scanner.run()
     }
-
-    // MARK: - Literals (shared with W24's fixture rule)
 
     /// One string literal found in a file: its VALUE, and the line it opened
     /// on.
@@ -226,13 +149,6 @@ struct NoLocalhostFallbackRatchetTests {
     }
 
     /// Every string literal in `code`, in all three Swift spellings.
-    ///
-    /// W24's fixture rule needs the literals themselves, where W21's rules
-    /// needed only a substring match, so this is the one piece of scanning the
-    /// two rules share rather than each having its own idea of what a literal
-    /// is — two enforcers of one idea being the defect BR-EC-02 names.
-    ///
-    /// `code` is expected to have been through ``codeOnly`` already.
     static func stringLiterals(in code: String) -> [Hit] {
         var scanner = StringLiteralScanner(source: code)
         return scanner.run()
@@ -240,10 +156,10 @@ struct NoLocalhostFallbackRatchetTests {
 
     /// `Tests/`, found from this file rather than from the working directory.
     static var testsRoot: URL {
-        URL(fileURLWithPath: #filePath)  // Tests/AIKitTests/Wire/<self>.swift
-            .deletingLastPathComponent()  // Wire
-            .deletingLastPathComponent()  // AIKitTests
-            .deletingLastPathComponent()  // Tests
+        URL(fileURLWithPath: #filePath)
+            .deletingLastPathComponent()
+            .deletingLastPathComponent()
+            .deletingLastPathComponent()
     }
 
     /// The repo root — the parent of `Sources/` and `Tests/`.
@@ -259,23 +175,7 @@ struct NoLocalhostFallbackRatchetTests {
     }
 }
 
-// MARK: - StringLiteralScanner
-
 /// Pulls the string literals out of Swift source, resolving escapes.
-///
-/// Three spellings, and each one matters to the rules above:
-///
-///   * `"…"` with escapes — the form a JSON payload is usually written in, and
-///     the one whose `\"` must become `"` before a JSON parser sees it;
-///   * `"""…"""` multiline — how the captured replies are written;
-///   * `#"…"#` raw, any number of `#` — how a payload with quotes in it is
-///     written when escaping every one would be unreadable.
-///
-/// An INTERPOLATION becomes the placeholder `INTERP`. Without that, a payload
-/// built as `"{\"model\":\"\(name)\"}"` would carry `\(` — not a legal
-/// JSON escape — so `JSONSerialization` would reject it and the fixture rule
-/// would quietly let an interpolated hand-written payload through. The
-/// placeholder keeps such a payload parseable, and therefore catchable.
 private struct StringLiteralScanner {
 
     let characters: [Character]
@@ -305,8 +205,6 @@ private struct StringLiteralScanner {
         return hits
     }
 
-    // MARK: Cursor
-
     private func peek(_ offset: Int) -> Character? {
         let target = index + offset
         return target < characters.count ? characters[target] : nil
@@ -324,11 +222,8 @@ private struct StringLiteralScanner {
         return peek(hashes) == "\"" ? hashes : nil
     }
 
-    // MARK: Reading
-
     private mutating func readRaw(hashes: Int) {
         let closing = "\"" + String(repeating: "#", count: hashes)
-        // `#"""…"""#` opens with three quotes; `#"…"#` with one.
         let opensMultiline = (0..<3).allSatisfy { peek(hashes + $0) == "\"" }
         index += hashes + (opensMultiline ? 3 : 1)
         readBody(terminator: closing, raw: true, stopsAtNewline: false)
@@ -351,8 +246,6 @@ private struct StringLiteralScanner {
             let character = characters[index]
             if character == "\n" {
                 if stopsAtNewline {
-                    // An unterminated literal: not this scanner's business to
-                    // diagnose, and the compiler has already refused the file.
                     return
                 }
                 line += 1
@@ -385,15 +278,13 @@ private struct StringLiteralScanner {
         case "t": return "\t"
         case "r": return "\r"
         case "/": return "/"
-        // Anything else (`\u`, `\0`, …) is kept as written: a JSON parser
-        // reads `\u0041` itself, and no rule here depends on the rest.
         default: return "\\" + String(next)
         }
     }
 
     /// Steps over `\( … )`, counting nested parentheses.
     private mutating func skipInterpolation() {
-        index += 2  // past `\(`
+        index += 2
         var depth = 1
         while index < characters.count, depth > 0 {
             switch characters[index] {
@@ -407,14 +298,7 @@ private struct StringLiteralScanner {
     }
 }
 
-// MARK: - CommentStripper
-
 /// The little state machine `codeOnly` runs.
-///
-/// A type rather than one function because the five states each need the
-/// cursor and the lookahead, and threading those through a single `while`
-/// put it over the complexity the linter allows — which was fair: the
-/// states are what a reader wants to see named.
 private struct CommentStripper {
     enum State { case code, lineComment, blockComment, string, multilineString, rawString }
 
@@ -422,9 +306,8 @@ private struct CommentStripper {
     var index = 0
     var state: State = .code
     var blockDepth = 0
-    /// How many `#` opened the raw literal being scanned, so `"` + that many
-    /// closes it. W24: `Tests/` is full of `#"…"#`, and without this state a
-    /// `//` inside one was read as a comment and the rest of the line vanished.
+    /// How many `#` opened the raw literal being scanned, so `"` + that many closes it. W24: `Tests/` is full of
+    /// `#"…"#`, and without this state a `//` inside one was read as a comment and the rest of the line vanished.
     var rawHashes = 0
     var output = ""
 
@@ -447,8 +330,6 @@ private struct CommentStripper {
         return output
     }
 
-    // MARK: Cursor
-
     private func peek(_ offset: Int) -> Character? {
         let target = index + offset
         return target < characters.count ? characters[target] : nil
@@ -461,14 +342,10 @@ private struct CommentStripper {
         index += count
     }
 
-    // MARK: States
-
     private mutating func stepCode() {
         if current == "#", let hashes = rawLiteralOpener() {
             state = .rawString
             rawHashes = hashes
-            // The opener is emitted verbatim: it is code, and its content is a
-            // literal that `stringLiterals` still has to be able to find.
             take(hashes + 1, as: String(repeating: "#", count: hashes) + "\"")
         } else if current == "/", peek(1) == "/" {
             state = .lineComment
@@ -509,8 +386,6 @@ private struct CommentStripper {
     }
 
     private mutating func stepString() {
-        // An escape carries its next character along, so `\"` does not end
-        // the literal.
         if current == "\\", let next = peek(1) {
             take(2, as: "\\\(next)")
             return
@@ -536,10 +411,8 @@ private struct CommentStripper {
         return peek(hashes) == "\"" ? hashes : nil
     }
 
-    /// Inside `#"…"#`. Nothing escapes in a raw literal, so the only thing to
-    /// look for is `"` followed by the same number of `#` that opened it.
-    /// That also terminates `#"""…"""#` correctly, at the last of the three
-    /// quotes.
+    /// Inside `#"…"#`. Nothing escapes in a raw literal, so the only thing to look for is `"` followed by the same
+    /// number of `#` that opened it. That also terminates `#"""…"""#` correctly, at the last of the three quotes.
     private mutating func stepRawString() {
         if current == "\"", (1...rawHashes).allSatisfy({ peek($0) == "#" }) {
             state = .code
@@ -550,24 +423,8 @@ private struct CommentStripper {
     }
 }
 
-// MARK: - The operator's server is spelled once
-
-/// W24, carried from W21 (AIKit#18 r4500587739): *"I see too many
-/// `http://127.0.0.1:1234` in all the tests we did not have a SSoT for that?
-/// Instead of hardcoded the url of my lms?"*
-///
-/// The rule is narrow on purpose, and the narrowness is the point. W21's rule
-/// in `Sources/` forbids a localhost FALLBACK — an absent address answered
-/// with the local machine. In `Tests/` that shape is legitimate everywhere,
-/// because an address is an INPUT to most of these suites. What is not
-/// legitimate is re-typing the operator's own LM Studio: when it moves, every
-/// copy has to be found, and the ones that are missed keep passing against a
-/// server that is no longer there.
-///
-/// So this scans for one thing — ``fixtureServerHostPort`` — and anything
-/// else about addresses stays W21's business. The files below hold it because
-/// the address IS their subject; every other file takes it from
-/// ``fixtureServerRoot``.
+/// W24, carried from W21 (AIKit#18 r4500587739): *"I see too many `http://127.0.0.1:1234` in all the tests we did not
+/// have a SSoT for that? Instead of hardcoded the url of my lms?"*
 @Suite("The fixture server address is declared once, not re-typed per suite")
 struct FixtureAddressSSoTTests {
 
@@ -670,7 +527,6 @@ struct FixtureAddressSSoTTests {
 
     @Test("the rule still recognises the address it is for")
     func theAddressRuleStillMatches() {
-        // BR-EC-02 again: a rule that stopped matching would pass forever.
         for spelling in [
             #"let a = "http://127.0.0.1:1234""#,
             #"let a = "http://127.0.0.1:1234/v1/chat/completions""#,
@@ -682,8 +538,6 @@ struct FixtureAddressSSoTTests {
             #expect(!hits.isEmpty, "the address rule no longer recognises: \(spelling)")
         }
 
-        // And what it must NOT flag: the interpolated form every migrated
-        // suite now uses, a different port on the same host, and a comment.
         for allowed in [
             #"let a = "\(fixtureServerRoot)/v1/chat/completions""#,
             #"let a = "http://127.0.0.1:8080""#,

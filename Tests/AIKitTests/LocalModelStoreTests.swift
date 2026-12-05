@@ -5,15 +5,8 @@ import Testing
 
 @testable import AIKit
 
-/// W23 of spec ai-layer-aikit-core-2026-10-31: the store holds an injected
-/// CoreKit `PathResolving` and asks it where the manifest and each model live.
-/// There is no base-path parameter to pass, optional or otherwise
-/// (AIKit#18 r4500478370), and nothing hardcoded for it to drift from
-/// (r4500481612).
-///
-/// Every suite here builds the layer with ``AIKitPaths/layer(root:nodeRoots:)``,
-/// the call a host makes, over a run-scoped `TestScratch` root — so the tests
-/// differ from production by that root and by nothing else.
+/// W23 of spec ai-layer-aikit-core-2026-10-31: the store holds an injected CoreKit `PathResolving` and asks it where
+/// the manifest and each model live.
 @Suite("LocalModelStore")
 struct LocalModelStoreTests {
 
@@ -140,16 +133,10 @@ struct LocalModelStoreTests {
     }
 
     /// A corrupt manifest must throw `LocalModelStoreError.corruptManifest`.
-    ///
-    /// Returning `[]` was the previous behaviour: silent empty hides the
-    /// corruption and, worse, the next write would overwrite all recorded models
-    /// with an empty list. The caller must see the error and decide.
     @Test("Corrupt manifest throws corruptManifest, not empty")
     func corruptManifestThrows() throws {
         let fixture = try Fixture()
 
-        // Written at the location the OWNER declares, read back from there:
-        // the test does not know where that is either.
         let manifestURL = fixture.store.manifestURL
         try FileManager.default.createDirectory(
             at: manifestURL.deletingLastPathComponent(), withIntermediateDirectories: true)
@@ -180,10 +167,6 @@ struct LocalModelStoreTests {
         try Data(count: 777).write(to: fakePath)
         try fixture.store.register(descriptor, at: fakePath)
 
-        // A SECOND store over the same layer reads what the first wrote: the
-        // file is the source of truth, not any instance's memory, and both
-        // resolve it from `LocalModelManifest` rather than from a path either
-        // one was handed.
         let second = try LocalModelStore(paths: fixture.paths.layer)
         let models = try second.listLocal()
         #expect(models.count == 1)
@@ -215,14 +198,11 @@ struct LocalModelStoreTests {
         let destination = try fixture.store.fileURL(for: id, named: "model.gguf")
 
         #expect(destination.url.lastPathComponent == "model.gguf")
-        // Compared as PATHS: `deletingLastPathComponent()` leaves a trailing
-        // separator that `standardizedFileURL` keeps.
         #expect(
             destination.url.deletingLastPathComponent().standardizedFileURL.path
                 == (try fixture.store.modelPath(for: id)).standardizedFileURL.path
         )
 
-        // A name that is not a name is refused where it is resolved.
         for name in ["../escape.gguf", "sub/../../escape", ""] {
             #expect(throws: VirtualPathError.self) {
                 try fixture.store.fileURL(for: id, named: name)

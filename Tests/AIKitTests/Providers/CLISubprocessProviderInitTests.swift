@@ -1,30 +1,10 @@
-// MARK: - Platform gate
 //
-// W1 of spec `ai-layer-aikit-core-2026-10-31` (BR-AIL-02). Mirrors the gate on
-// the code under test: `CLISubprocessProvider` and `CLISubprocessProviderConfig`
-// exist only where ShellKit can be imported (macOS), and so does this suite.
-// T-AIL-02 asserts the suite stays green on macOS — it is unchanged below.
 #if canImport(ShellKit)
 
     import Foundation
     import ShellKit
     import Testing
     @testable import AIKit
-
-    // MARK: - CLISubprocessProvider Init & Config Parsing Tests
-    //
-    // Tests for `Provider kind: cli-subprocess`.
-    // Verifies:
-    //   - Provider construction from providerID + fixed arguments.
-    //   - Config parsing from a TOML-shaped `[String: Any]` dictionary
-    //     (kind, binary, args_template, default_model, model_aliases, env, cwd).
-    //   - Missing / wrong-kind config surfaces a typed error.
-    //   - `run(prompt:timeout:)` pipes the prompt on STDIN (never argv),
-    //     executes via the injected `ShellExecutorProtocol`, and returns
-    //     stdout on success.
-    //   - ShellError timeout/launch failures map to typed `SubprocessError`s.
-
-    // MARK: - Mock Shell Executor
 
     /// Records calls and returns a canned ShellCommandResult.
     final class MockShellExecutor: ShellExecutorProtocol, @unchecked Sendable {
@@ -57,8 +37,6 @@
         }
     }
 
-    // MARK: - Helpers
-
     private func ok(_ stdout: String, _ exitCode: Int32 = 0) -> ShellCommandResult {
         ShellCommandResult(
             exitCode: exitCode,
@@ -77,12 +55,8 @@
         )
     }
 
-    // MARK: - Test Suite
-
     @Suite("CLISubprocessProvider init & config parsing")
     struct CLISubprocessProviderInitTests {
-
-        // MARK: - Basic construction
 
         @Test("Provider constructs from providerID + fixed arguments")
         func constructsFromArguments() {
@@ -96,8 +70,6 @@
             #expect(provider.workingDirectory == nil)
             #expect(provider.environment.isEmpty)
         }
-
-        // MARK: - Config parsing from a TOML-shaped dictionary
 
         @Test("Config parses from a TOML-shaped dictionary with all fields")
         func parsesConfigFromDictionary() throws {
@@ -127,7 +99,7 @@
         @Test("Config parsing rejects a wrong `kind` value with typed error")
         func rejectsWrongKind() {
             let dict: [String: Any] = [
-                "kind": "openai-compatible",  // not cli-subprocess
+                "kind": "openai-compatible",
                 "binary": "claude",
                 "args_template": ["-p", "{prompt}"],
                 "default_model": "sonnet",
@@ -208,8 +180,6 @@
             #expect(config.cwd == nil)
         }
 
-        // MARK: - run(prompt:timeout:) — happy path
-
         @Test("run(prompt:timeout:) executes fixed args and returns stdout on exit 0")
         func runReturnsStdoutOnSuccess() async throws {
             let mock = MockShellExecutor(result: ok("hello from claude"))
@@ -227,8 +197,6 @@
             #expect(mock.calls[0].timeout == 30)
         }
 
-        // MARK: - Prompt travels on stdin, never argv (injection guarantee)
-
         @Test("Prompt is piped on stdin and never appears in argv")
         func promptPipedOnStdinNotArgv() async throws {
             let mock = MockShellExecutor(result: ok("ok"))
@@ -244,8 +212,6 @@
             #expect(mock.calls[0].stdin == Data(prompt.utf8))
             #expect(!mock.calls[0].args.contains(where: { $0.contains(prompt) }))
         }
-
-        // MARK: - Non-zero exit surfaces stderr
 
         @Test("Non-zero exit throws nonZeroExit with the captured stderr")
         func nonZeroExitThrows() async {
@@ -267,8 +233,6 @@
                 Issue.record("Expected nonZeroExit, got \(error)")
             }
         }
-
-        // MARK: - ShellError mapping
 
         @Test("Executor timeout maps to SubprocessError.timeout")
         func timeoutMapsToTypedError() async {
@@ -313,8 +277,6 @@
             }
         }
 
-        // MARK: - Empty stdout on exit 0 passes through
-
         @Test("Exit 0 with empty stdout returns an empty string (no throw)")
         func emptyStdoutPassesThrough() async throws {
             let mock = MockShellExecutor(result: ok(""))
@@ -327,8 +289,6 @@
             let out = try await provider.run(prompt: "hi", timeout: 5)
             #expect(out.isEmpty)
         }
-
-        // MARK: - cwd + env are forwarded to the shell executor
 
         @Test("workingDirectory and environment are forwarded to the shell executor call")
         func cwdAndEnvForwarded() async throws {
@@ -348,4 +308,4 @@
         }
     }
 
-#endif  // canImport(ShellKit)
+#endif

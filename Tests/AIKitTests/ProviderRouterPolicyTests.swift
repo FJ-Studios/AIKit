@@ -4,25 +4,8 @@ import Testing
 
 @testable import AIKit
 
-// MARK: - ProviderRouterPolicyTests (T-AIL-58)
-//
-// W32 of spec ai-layer-aikit-core-2026-10-31, BR-AIL-22. `candidates(for:
-// policy:)` selects by capability, by device fit and by topic — and names every
-// provider it leaves out, with the reason.
-//
-// What this replaces: `route(capabilities:)` returns ONE provider and keeps no
-// record of the ones it walked past, so a caller wanting several rebuilt the
-// filter and a caller asking "why is my MLX entry not being used?" had nothing
-// to read.
-//
-// No provider here is real and no model is loaded (BR-AIL-12): every device is
-// a `DeviceCapability` built from numbers, and every model descriptor is a
-// description of weights this test never fetches.
-
 @Suite("ProviderRouter — candidates by capability, device and topic")
 struct ProviderRouterPolicyTests {
-
-    // MARK: - Fixtures
 
     private func request(
         inputs: [AIInput] = [],
@@ -38,9 +21,6 @@ struct ProviderRouterPolicyTests {
     }
 
     /// A model descriptor with a declared memory floor, or none.
-    ///
-    /// `minRAMGB: nil` is UNMEASURED, which is a different fact from "needs
-    /// nothing" and is tested as such below.
     private func model(_ name: String, minRAMGB: Double?) -> ModelDescriptor {
         ModelDescriptor(
             id: ModelIdentifier(provider: "mlx", modelId: name),
@@ -69,24 +49,18 @@ struct ProviderRouterPolicyTests {
     }
 
     private func router() -> ProviderRouter {
-        // The pool is the method's argument here, so the router holds nothing;
-        // the "router's own list" path has its own test below.
         ProviderRouter(providers: [])
     }
-
-    // MARK: - The capabilities a request names
 
     @Test("the required capabilities are the policy's plus what the request carries")
     func requiredCapabilitiesComeFromThePolicyAndTheRequest() {
         let policy = AIRoutingPolicy(capabilities: .synthesis)
 
-        // An audio input needs transcription whether or not the caller said so.
         let audio = policy.requiredCapabilities(
             for: request(inputs: [AIInput(kind: .audio, url: URL(fileURLWithPath: "/tmp/a.wav"))]))
         #expect(audio.contains(.synthesis))
         #expect(audio.contains(.voiceToText))
 
-        // An image, and a video, both need sight.
         let image = policy.requiredCapabilities(
             for: request(inputs: [AIInput(kind: .image, data: Data([0x01]))]))
         #expect(image.contains(.vision))
@@ -94,16 +68,12 @@ struct ProviderRouterPolicyTests {
             for: request(inputs: [AIInput(kind: .video, url: URL(fileURLWithPath: "/tmp/a.mp4"))]))
         #expect(video.contains(.vision))
 
-        // Tools need a provider that can call them.
         let tooled = policy.requiredCapabilities(
             for: request(tools: [
                 AITool(name: "search", description: "search", parametersSchema: fixtureToolSchema)
             ]))
         #expect(tooled.contains(.toolUse))
 
-        // A document or a plain text artifact rides in the prompt on every
-        // family, so requiring a flag for it would reject providers that serve
-        // it perfectly well.
         let document = policy.requiredCapabilities(
             for: request(inputs: [AIInput(kind: .document, data: Data([0x02]))]))
         #expect(document == .synthesis)
@@ -111,7 +81,6 @@ struct ProviderRouterPolicyTests {
             for: request(inputs: [AIInput(kind: .text, data: Data([0x03]))]))
         #expect(text == .synthesis)
 
-        // An empty tool list is not a tool.
         #expect(policy.requiredCapabilities(for: request(tools: [])) == .synthesis)
     }
 
@@ -132,11 +101,8 @@ struct ProviderRouterPolicyTests {
         #expect(
             plan.rejected[0].rejection
                 == .missingCapabilities(required: .voiceToText, offered: .textGeneration))
-        // The reason names the flag, not a raw option-set integer.
         #expect(plan.rejected[0].rejection.reason.contains("voiceToText"))
     }
-
-    // MARK: - The device filter
 
     @Test("a local model this device cannot load is rejected, with both numbers")
     func aLocalModelTheDeviceCannotLoadIsRejectedWithItsNumbers() async {
@@ -156,12 +122,10 @@ struct ProviderRouterPolicyTests {
         #expect(
             plan.rejected[0].rejection
                 == .deviceCannotLoad(model: "Big 70B", requiredGB: 12, availableGB: 3))
-        // The sentence an interface renders: "needs 12.0 GB and 3.0 GB is free".
         let reason = plan.rejected[0].rejection.reason
         #expect(reason.contains("12.0 GB"))
         #expect(reason.contains("3.0 GB"))
         #expect(reason.contains("Big 70B"))
-        // Nothing was asked of it — the filter is pure and runs before status.
         #expect(onDevice.completeCallCount == 0)
     }
 
@@ -185,9 +149,6 @@ struct ProviderRouterPolicyTests {
 
     @Test("an unmeasured model is not refused: no number is not a big number")
     func anUnmeasuredModelIsNotRefused() async {
-        // `DeviceCapability.canLoad` reads a missing `minRAMGB` as unmeasured,
-        // never as "needs nothing" and never as a refusal. The filter must not
-        // invent a verdict the measurement layer declines to give.
         let onDevice = ready("mlx/uncatalogued")
         let policy = AIRoutingPolicy(
             capabilities: .textGeneration,
@@ -205,9 +166,6 @@ struct ProviderRouterPolicyTests {
 
     @Test("a remote provider is never refused for this device's memory")
     func aRemoteProviderIsNeverRefusedForThisDevicesMemory() async {
-        // A server's RAM is not the phone's business. A provider with no
-        // placement is remote by definition, so the filter has nothing to say
-        // about it even on a device that can load almost nothing.
         let cloud = ready("anthropic-cloud")
         let policy = AIRoutingPolicy(capabilities: .textGeneration, device: smallPhone)
 
@@ -218,9 +176,6 @@ struct ProviderRouterPolicyTests {
 
     @Test("no device in the policy means no device filter")
     func noDeviceMeansNoDeviceFilter() async {
-        // `device` is nil rather than defaulting to `.current()`, so a policy
-        // built without one filters nothing instead of silently measuring the
-        // machine the caller happens to be on.
         let onDevice = ready("mlx/big")
         let policy = AIRoutingPolicy(
             capabilities: .textGeneration,
@@ -237,10 +192,6 @@ struct ProviderRouterPolicyTests {
 
     @Test("a cluster is one provider, filtered against its pooled memory")
     func aClusterIsOneProviderWithItsPooledMemory() async {
-        // BR-AIL-22's cluster clause: a pool over Thunderbolt is ONE entry with
-        // ONE pooled figure, not a new family. The same 120 GB model is refused
-        // on the host and kept on the pool, and the only difference between the
-        // two cases is the DeviceCapability the placement names.
         let big = model("Big 120B", minRAMGB: 120)
         let host = ready("mlx/local")
         let cluster = ready("mlx/harbor-pool")
@@ -268,8 +219,6 @@ struct ProviderRouterPolicyTests {
                 == .deviceCannotLoad(model: "Big 120B", requiredGB: 120, availableGB: 18))
     }
 
-    // MARK: - Readiness
-
     @Test("a provider that is not ready is rejected, and its status is in the reason")
     func notReadyIsRejectedWithItsStatus() async {
         let loading = MockAIProvider(
@@ -291,9 +240,6 @@ struct ProviderRouterPolicyTests {
 
     @Test("a provider already out on capability or device is never asked for its status")
     func statusIsNotAskedOfAProviderAlreadyOut() async {
-        // Why the order of the three filters is fixed: on an HTTP provider
-        // `status` is a network round trip, and spending one to learn whether a
-        // model this device cannot load is awake buys nothing.
         let reads = StatusReadLog()
         let wrongCapability = CountingStatusProvider(
             id: "text-only", capabilities: .textGeneration, reported: .ready, log: reads)
@@ -320,8 +266,6 @@ struct ProviderRouterPolicyTests {
         #expect(await reads.asked == ["whisper-cli"])
     }
 
-    // MARK: - The topic ranking
-
     @Test("the topic's order is honoured, and an unnamed provider keeps its place behind it")
     func topicOrderIsHonoured() async {
         let a = ready("a")
@@ -338,17 +282,11 @@ struct ProviderRouterPolicyTests {
             providers: [a, b, c, d]
         )
 
-        // c and a first, in the topic's order; b and d keep the order they came
-        // in, which for a router built from settings is the operator's own.
         #expect(plan.selectedIDs == ["c", "a", "b", "d"])
     }
 
     @Test("a ranking is an ordering, not an allowlist")
     func aTopicRankingIsNotAnAllowlist() async {
-        // A caller's topic table with one incomplete line must not disable
-        // providers the operator configured: that failure would look like a
-        // routing bug rather than a missing list entry. A caller that wants
-        // only a subset asks with only that subset.
         let a = ready("a")
         let b = ready("b")
 
@@ -392,9 +330,6 @@ struct ProviderRouterPolicyTests {
 
     @Test("an id repeated in a ranking keeps its best position")
     func aDuplicateInARankingKeepsItsBestPosition() async {
-        // A caller's list that mentions a provider twice meant it at its best
-        // rank; reading the last occurrence would demote it for being named
-        // twice.
         let a = ready("a")
         let b = ready("b")
         let c = ready("c")
@@ -420,13 +355,9 @@ struct ProviderRouterPolicyTests {
             providers: [serving, preferred]
         )
 
-        // A preference cannot promote a provider that is out: the ranking
-        // orders candidates, it does not create them.
         #expect(plan.selectedIDs == ["serving"])
         #expect(plan.rejected.map(\.providerID) == ["preferred"])
     }
-
-    // MARK: - Nothing is silently skipped
 
     @Test("every provider in the pool is either selected or rejected with a reason")
     func nothingIsSilentlySkipped() async {
@@ -449,7 +380,6 @@ struct ProviderRouterPolicyTests {
         #expect(plan.selected.count + plan.rejected.count == pool.count)
         #expect(plan.selectedIDs == ["keeps"])
         #expect(plan.rejected.map(\.providerID) == ["wrong-capability", "down", "too-big"])
-        // Each rejection reads as a sentence naming the provider.
         for rejection in plan.rejected {
             #expect(rejection.description.hasPrefix(rejection.providerID))
             #expect(!rejection.rejection.reason.isEmpty)
@@ -467,9 +397,6 @@ struct ProviderRouterPolicyTests {
 
     @Test("with no pool given, the router filters its own providers in its own order")
     func defaultsToTheRoutersOwnProviders() async {
-        // The order a router built by `AIKitAssembly` holds is the order of the
-        // `[[providers]]` rows (BR-AIL-11), so a caller that passes nothing gets
-        // the operator's order rather than one re-decided here.
         let first = ready("first")
         let second = ready("second")
         let router = ProviderRouter(providers: [first, second])
@@ -481,10 +408,6 @@ struct ProviderRouterPolicyTests {
 
     @Test("a policy with no required capability keeps a provider that offers nothing")
     func anEmptyRequirementRejectsNobody() async {
-        // `AICapabilities([]).contains([])` is true, so an unstated requirement
-        // must not accidentally become "must offer nothing" or "must offer
-        // everything". The reason text says so too, rather than printing an
-        // empty list.
         let bare = MockAIProvider(id: "bare", capabilities: [])
 
         let plan = await router().candidates(
@@ -496,8 +419,6 @@ struct ProviderRouterPolicyTests {
     }
 }
 
-// MARK: - Test doubles
-
 /// Who was asked for a status, in order.
 private actor StatusReadLog {
     private(set) var asked: [String] = []
@@ -506,10 +427,6 @@ private actor StatusReadLog {
 }
 
 /// A provider that records every read of its ``status``.
-///
-/// `MockAIProvider` stores its status and counts only `complete` and `stream`,
-/// so it cannot prove the claim this suite makes about filter ORDER: that a
-/// provider already out is never asked.
 private struct CountingStatusProvider: AIProvider {
     let id: String
     let capabilities: AICapabilities

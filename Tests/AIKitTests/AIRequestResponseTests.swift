@@ -95,8 +95,6 @@ struct AIRequestResponseTests {
         }
     }
 
-    // MARK: - AIMessage tool fields (W10 additions)
-
     @Test("AIMessage Codable round-trip with toolCalls and toolCallId")
     func messageToolFieldsRoundTrip() throws {
         let toolMsg = AIMessage(
@@ -123,12 +121,6 @@ struct AIRequestResponseTests {
 
     @Test("AIMessage decodes a payload that carries no tool keys at all")
     func messageBackwardCompatDecode() throws {
-        // Minted from `AIMessage` itself (W24): a plain turn encodes WITHOUT
-        // `toolCalls` or `toolCallId`, which is exactly the shape every
-        // pre-W10 stored row has. The assertion below that the two keys are
-        // absent from the wire object is what keeps this honest — if the
-        // encoder started writing them as null, this test would otherwise
-        // become a round trip that proves nothing about an old payload.
         let json = try mintJSONText(AIMessage(role: .user, content: "Hello"))
         let wire = try #require(
             try JSONSerialization.jsonObject(with: Data(json.utf8)) as? [String: Any])
@@ -154,8 +146,6 @@ struct AIRequestResponseTests {
 
     @Test("AIToolCall decodes a payload that carries no id")
     func toolCallBackwardCompatDecode() throws {
-        // Minted with `id: nil`, which omits the key — the shape a call stored
-        // before the id existed has.
         let json = try mintJSONText(AIToolCall(name: "search", arguments: fixtureEmptyJSONObject))
         let wire = try #require(
             try JSONSerialization.jsonObject(with: Data(json.utf8)) as? [String: Any])

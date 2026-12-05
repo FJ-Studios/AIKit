@@ -5,24 +5,8 @@ import Testing
 
 @testable import AIKit
 
-// MARK: - AIKitAssemblyTests
-//
-// T-AIL-46, W22 of spec ai-layer-aikit-core-2026-10-31 (BR-AIL-20): the
-// production and mock assemblies register ONE provider per settings row, in
-// settings order, under the same names — differing only in what a row becomes.
-// And no library initializer reads an environment variable: the three that used
-// to configure providers are gone from Sources, which the ratchet at the bottom
-// of this file is what keeps true.
-//
-// `DI.configure` mutates a PROCESS-WIDE default container, so every test here
-// builds its own `Container` and assembles into it directly. Nothing in this
-// suite touches `Container.default`, and nothing reaches a real provider
-// (BR-AIL-12): the factory is injected with a stub transport.
-
 @Suite("AIKitAssembly — settings to registrations")
 struct AIKitAssemblyTests {
-
-    // MARK: - Fixtures
 
     private static let threeProviders = """
         [[providers]]
@@ -51,9 +35,8 @@ struct AIKitAssemblyTests {
         try AIProviderSettings.parse(toml: toml, file: fixtureFile)
     }
 
-    /// A factory whose transport is a stub, so nothing it builds can reach a
-    /// server, and whose credential resolver is a dictionary rather than a
-    /// broker.
+    /// A factory whose transport is a stub, so nothing it builds can reach a server, and whose credential resolver is a
+    /// dictionary rather than a broker.
     private static func stubFactory(
         credentials: [String: String] = ["broker://anthropic/api-key": TestCredential.anthropic]
     ) -> AIProviderFactory {
@@ -78,8 +61,6 @@ struct AIKitAssemblyTests {
         return container
     }
 
-    // MARK: - T-AIL-46: production and mock differ only in what a row becomes
-
     @Test(
         "both environments register one provider per row, in settings order",
         arguments: [DIEnvironment.production, .mock]
@@ -89,8 +70,6 @@ struct AIKitAssemblyTests {
         let providers = try container.resolve([any AIProvider].self)
 
         #expect(providers.count == 3)
-        // Order, because the file's order IS the fallback order (BR-AIL-11) and
-        // local-first is the operator's decision, not a rule in code.
         #expect(providers.map(\.id) == ["lmstudio-local", "claude-api", "lmstudio-desk"])
     }
 
@@ -108,16 +87,12 @@ struct AIKitAssemblyTests {
 
     @Test("production builds the real provider for each family, from settings alone")
     func productionRegistersRealProviders() throws {
-        // Every one of the four HTTP families has a production caller
-        // (T-AIL-42): a row naming any of them builds a working provider here
-        // with no new code. Three of them had none at all before the rework.
         let container = try Self.assembled(.production)
         let providers = try container.resolve([any AIProvider].self)
 
         let http = providers.compactMap { $0 as? HTTPAIProvider }
         #expect(http.count == 3)
         #expect(http.map(\.entry.family) == [.openAIChat, .anthropicMessages, .lmStudioNative])
-        // The codec is resolved from the family ONCE, at construction.
         #expect(http.map(\.codec.family) == [.openAIChat, .anthropicMessages, .lmStudioNative])
         #expect(!providers.contains { $0 is MockAIProvider })
     }
@@ -134,9 +109,6 @@ struct AIKitAssemblyTests {
 
     @Test("a .mock container with no injected mock provider serves nothing and says what to add")
     func mockWithoutTestSupportRefuses() throws {
-        // The doubles live in AIKitTestSupport, so the product cannot default
-        // to one. Serving nothing, loudly, beats serving a real provider in a
-        // container that asked for mocks.
         let container = Container(name: "aikit-w22-nomock-\(UUID().uuidString)")
         AIKitAssembly(
             settings: try Self.settings(Self.threeProviders), factory: Self.stubFactory(), source: Self.fixtureFile
@@ -150,8 +122,6 @@ struct AIKitAssemblyTests {
 
     @Test("a mock answer still names who answered")
     func aMockAnswerNamesItself() async throws {
-        // BR-AIL-06. A mock that answered anonymously would let a routing test
-        // pass against a response no real provider can produce.
         let container = try Self.assembled(.mock)
         let provider = try container.resolve((any AIProvider).self, name: "claude-api")
         let response = try await provider.complete(
@@ -162,9 +132,6 @@ struct AIKitAssemblyTests {
 
     @Test("the credential arrives from the injected resolver, and the row holds only a reference")
     func theCredentialIsResolved() throws {
-        // BR-AIL-20: a row carries an `api_key_ref` and a broker resolves it
-        // before the provider is built. AIKit never reads a secret store, and
-        // the resolver here is a dictionary.
         let container = try Self.assembled(.production)
         let cloud = try #require(
             try container.resolve((any AIProvider).self, name: "claude-api") as? HTTPAIProvider
@@ -191,8 +158,6 @@ struct AIKitAssemblyTests {
         #expect(cloud.credential == nil)
     }
 
-    // MARK: - The rest of the registrations
-
     @Test("the settings document and its repository are registered")
     func theDocumentIsRegistered() async throws {
         let container = try Self.assembled(.production)
@@ -212,23 +177,14 @@ struct AIKitAssemblyTests {
 
     @Test("the registered providers are the SAME instances the list holds")
     func oneInstancePerRow() throws {
-        // Built once, not once per registration closure: a factory call per
-        // closure would hand a caller resolving by name a different provider
-        // instance than the one in the list, each with its own transport.
         let container = try Self.assembled(.mock)
         let listed = try container.resolve([any AIProvider].self)
         let named = try container.resolve((any AIProvider).self, name: "lmstudio-local")
         #expect((listed.first as? MockAIProvider) === (named as? MockAIProvider))
     }
 
-    // MARK: - A row this host cannot serve
-
     @Test("a row this host cannot serve is recorded, and the others still work")
     func anUnservableRowDoesNotTakeTheOthersDown() throws {
-        // W25: a typed refusal naming the row, never a crash and never a
-        // silent drop. Settings written on a Mac and synced to a phone keep
-        // every HTTP row; `mlx-in-process` needs the AIKitMLX product, which
-        // this target does not link.
         let container = try Self.assembled(
             .production,
             toml: """
@@ -250,8 +206,6 @@ struct AIKitAssemblyTests {
         #expect(set.unavailable.map(\.providerID) == ["on-device"])
         #expect(set.unavailable[0].cause.contains("AIKitMLX"))
 
-        // Resolving the row that could not be built reports WHY, naming the
-        // file and the row — not "not registered".
         do {
             _ = try container.resolve((any AIProvider).self, name: "on-device")
             Issue.record("Expected the row's own refusal")
@@ -262,9 +216,6 @@ struct AIKitAssemblyTests {
 
     @Test("a registered family builder serves a row AIKit cannot serve alone")
     func aRegisteredBuilderServesItsFamily() throws {
-        // How `AIKitMLX.register(into:)` will plug in (W27): on-device
-        // inference stays an optional target (BR-AIL-14) instead of a
-        // dependency AIKit links to satisfy a settings case.
         let factory = Self.stubFactory().registering(.mlxInProcess) { entry, _ in
             MockAIProvider(id: entry.id, displayName: "stub on-device")
         }
@@ -295,9 +246,6 @@ struct AIKitAssemblyTests {
             family = "coreml"
             model  = "m"
             """
-        // The factory is where that verdict is reached, so it is asserted
-        // there: a settings file that yields no provider at all is a
-        // configuration error, not an empty fleet.
         do {
             _ = try Self.stubFactory().makeAll(try Self.settings(document))
             Issue.record("Expected allProvidersFailed")
@@ -310,15 +258,13 @@ struct AIKitAssemblyTests {
         }
     }
 
-    // MARK: - T-AIL-46: no library initializer reads an environment variable
-
     /// Every `Sources` file, as text, keyed by its repo-relative path.
     private static func sourceFiles() throws -> [(path: String, text: String)] {
         let root = URL(filePath: #filePath)
-            .deletingLastPathComponent()  // Settings
-            .deletingLastPathComponent()  // AIKitTests
-            .deletingLastPathComponent()  // Tests
-            .deletingLastPathComponent()  // package root
+            .deletingLastPathComponent()
+            .deletingLastPathComponent()
+            .deletingLastPathComponent()
+            .deletingLastPathComponent()
             .appending(path: "Sources")
 
         let enumerator = try #require(FileManager.default.enumerator(atPath: root.path))
@@ -333,11 +279,6 @@ struct AIKitAssemblyTests {
 
     @Test("the three environment variables that used to configure providers are gone from Sources")
     func theProviderEnvironmentVariablesAreGone() throws {
-        // BR-AIL-20, and the panel finding on `LMStudioProvider.swift:62,66`
-        // and `MLXEngine.swift:44`: a library initializer read its host's
-        // environment and then guessed — `http://127.0.0.1:1234`,
-        // `local-model`, port 8080 — so a host that set nothing got a provider
-        // pointing at its own machine and a model name no server has.
         for variable in ["LMSTUDIO_URL", "LMSTUDIO_MODEL", "MLX_LM_BASE_URL"] {
             for file in try Self.sourceFiles() {
                 #expect(
@@ -348,14 +289,7 @@ struct AIKitAssemblyTests {
         }
     }
 
-    /// The only environment reads `Sources` is allowed to contain, and what
-    /// each one is for.
-    ///
-    /// A RATCHET: this list only shrinks. Both entries read `PATH` to find an
-    /// installed binary, which is the host's own answer to "where is `claude`"
-    /// and is not provider configuration — W25 owns that lookup and made it
-    /// cross-platform. Adding a read means editing this list, so it shows up
-    /// in review.
+    /// The only environment reads `Sources` is allowed to contain, and what each one is for.
     static let allowedEnvironmentReads: [(path: String, variable: String)] = [
         ("Sources/AIKit/Providers/CLISubprocessProvider.swift", "PATH"),
         ("Sources/AIKit/Providers/WhisperCLIProvider.swift", "PATH"),
@@ -363,18 +297,10 @@ struct AIKitAssemblyTests {
 
     @Test("Sources reads no environment variable beyond the two PATH lookups")
     func sourcesReadNoOtherEnvironment() throws {
-        // The spec's T-AIL-46 asks for `ProcessInfo` to be absent from Sources
-        // outright. It is not, and two of the three remaining uses are
-        // legitimate and not environment reads at all:
-        // `DeviceCapability` reads `physicalMemory` to decide whether a model
-        // fits, and the two below read `PATH`. So this asserts the rule the
-        // business rule actually states — a library initializer reads no
-        // environment variable — as an allowlist that can only shrink.
         var found: [(path: String, variable: String)] = []
         for file in try Self.sourceFiles() {
             for line in file.text.split(separator: "\n", omittingEmptySubsequences: false) {
                 let code = line.trimmingCharacters(in: .whitespaces)
-                // A comment reads nothing.
                 guard !code.hasPrefix("//"), !code.hasPrefix("///"), let after = code.range(of: "environment[\"") else {
                     continue
                 }
@@ -394,8 +320,6 @@ struct AIKitAssemblyTests {
 
     @Test("no provider type reads the environment in its initializer")
     func noProviderInitializerReadsTheEnvironment() throws {
-        // The rule stated as the files it is about: the provider and engine
-        // types a settings row builds.
         let providerFiles = [
             "Sources/AIKit/Providers/LMStudioProvider.swift",
             "Sources/AIKit/Engines/MLXEngine.swift",

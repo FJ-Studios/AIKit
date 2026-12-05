@@ -8,18 +8,7 @@ import Testing
 @Suite("DefaultModelRegistry")
 struct DefaultModelRegistryTests {
 
-    /// The manifest store, the verified file store, and the layer both resolve
-    /// against.
-    ///
-    /// A class that HOLDS the `TestPathLayer` rather than a tuple that returns
-    /// it: the layer owns the scratch tree and sweeps it in `deinit`, so
-    /// dropping it would delete the directory the stores are still resolving
-    /// against. W23 of spec ai-layer-aikit-core-2026-10-31, and the shape every
-    /// other suite in this target uses.
-    ///
-    /// Both stores come from ONE layer, which is the point: W33 gave the
-    /// registry a `ModelStore` so a download can be planned and verified, and
-    /// two stores over two roots is the duplicate-4 GB defect W13 measured.
+    /// The manifest store, the verified file store, and the layer both resolve against.
     private final class Fixture {
         let paths: TestPathLayer
         let localStore: LocalModelStore

@@ -2,11 +2,6 @@ import Foundation
 import NetKit
 
 /// `anthropic-messages` — `POST /v1/messages`.
-///
-/// Anthropic itself, and LM Studio's Anthropic-compatible surface. Before this
-/// wave AIKit could not talk this wire at all: the family was declared and had
-/// no production caller (AIKit#18, panel finding on
-/// `AIWireStandard.swift:185,234`).
 struct AnthropicMessagesCodec: WireCodec {
 
     init() {}
@@ -15,11 +10,6 @@ struct AnthropicMessagesCodec: WireCodec {
 
     var capabilities: WireCodecCapabilities {
         WireCodecCapabilities(
-            // `.system` is here because a system message in the array is
-            // LIFTED to the top-level `system` field, which this surface
-            // requires — Anthropic rejects a `system` role inside `messages`.
-            // `.tool` is not: a tool result is a `tool_result` content block
-            // here, and this codec does not build content blocks.
             roles: [.system, .user, .assistant],
             systemPrompt: true,
             tools: false,
@@ -28,8 +18,6 @@ struct AnthropicMessagesCodec: WireCodec {
             streaming: true
         )
     }
-
-    // MARK: - Request
 
     func body(
         for request: AIRequest,
@@ -69,13 +57,8 @@ struct AnthropicMessagesCodec: WireCodec {
         )
     }
 
-    /// The system prompt this surface sends top-level: the request's own, plus
-    /// any system message that arrived in the array, joined in order.
-    ///
-    /// This is a MOVE, not a flattening: the text keeps its own field and no
-    /// role label is invented around it. Measured against LM Studio — sending
-    /// it here changed the answer and raised `input_tokens` from 4 to 18, so
-    /// the field is read.
+    /// The system prompt this surface sends top-level: the request's own, plus any system message that arrived in the
+    /// array, joined in order.
     static func systemPrompt(for request: AIRequest) -> String? {
         var parts: [String] = []
         if let prompt = request.systemPrompt, !prompt.isEmpty {
@@ -86,8 +69,6 @@ struct AnthropicMessagesCodec: WireCodec {
         return joined.isEmpty ? nil : joined
     }
 
-    // MARK: - Reply
-
     func response(from data: Data, context: WireReplyContext) throws(AIKitError) -> AIResponse {
         let reply = try decode(AnthropicMessagesReply.self, from: data, context: context)
         let message: AnthropicMessagesResponseDTO
@@ -95,7 +76,6 @@ struct AnthropicMessagesCodec: WireCodec {
         case .message(let value):
             message = value
         case .serverError(let text):
-            // BR-AIL-10.
             throw .requestFailed("\(text) — from \(context.target)")
         }
 
@@ -121,8 +101,6 @@ struct AnthropicMessagesCodec: WireCodec {
         let event = try decode(AnthropicStreamEvent.self, from: data, context: context)
         switch event.type {
         case AnthropicStreamEvent.contentBlockDelta:
-            // Only a `text_delta` is the answer. A `thinking_delta` or an
-            // `input_json_delta` arrives on the same event type and is not.
             guard event.delta?.type == "text_delta", let delta = event.delta?.text, !delta.isEmpty else {
                 return nil
             }
@@ -130,8 +108,6 @@ struct AnthropicMessagesCodec: WireCodec {
         case AnthropicStreamEvent.messageStop:
             return AIChunk(delta: "", isComplete: true)
         default:
-            // `message_start`, `content_block_start`, `content_block_stop`,
-            // `message_delta`, `ping`. None carries answer text.
             return nil
         }
     }

@@ -3,8 +3,6 @@ import Testing
 
 @testable import AIKit
 
-// Spoken audio captured from a real microphone, transcribed through the same
-// AIRequest every other provider takes. `scripts/voice-proof.sh` records the wav.
 #if canImport(ShellKit)
     @Suite("Voice loopback — live")
     struct VoiceLoopbackLiveTests {

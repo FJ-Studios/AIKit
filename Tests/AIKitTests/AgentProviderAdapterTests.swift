@@ -3,15 +3,6 @@ import Testing
 
 @testable import AIKit
 
-// MARK: - AgentProviderAdapterTests
-//
-// T-AIL-05. The adapter presents the narrow `AgentProviding` seam as the typed
-// `AIProvider` one, so a prompt-and-text backend — a CLI subprocess, a chain,
-// LM Studio — routes like every other provider. What it must not do is lose
-// anything on the way through: the text comes back as it was returned, and the
-// backend's error arrives as the backend threw it, because that error is what a
-// chain reads to decide on a fallback.
-
 /// Records what the adapter handed down, and answers with text or an error.
 private final class StubAgent: AgentProviding, @unchecked Sendable {
     private(set) var prompts: [String] = []
@@ -52,12 +43,8 @@ private func makeSUT(
 @Suite("AgentProviderAdapter — a prompt backend routes like any provider")
 struct AgentProviderAdapterTests {
 
-    // MARK: - T-AIL-05
-
     @Test("both directions: the prompt reaches the backend, the text and the error come back whole")
     func bothDirections() async throws {
-        // Down, then up: the backend sees the request's text and the adapter's
-        // timeout, and its answer arrives in `content` named by this provider.
         let answering = StubAgent(output: "42")
         let adapter = makeSUT(agent: answering)
 
@@ -74,9 +61,6 @@ struct AgentProviderAdapterTests {
         #expect(response.tokensUsed.total == nil)
         #expect(response.latencyMs >= 0)
 
-        // And the other direction for a failure: the backend's own error type
-        // arrives, not a wrapper, so `FallbackProviderChain`'s rule still reads
-        // the case it was written for.
         let failing = StubAgent(error: LMStudioProvider.LMStudioError.rateLimited)
         let failingAdapter = makeSUT(agent: failing)
 
@@ -100,8 +84,6 @@ struct AgentProviderAdapterTests {
             #expect(FallbackProviderChain.isFallbackEligible(error))
         }
     }
-
-    // MARK: - Prompt rendering
 
     @Test("a single message round trips to exactly its own text")
     func singleMessageRoundTrips() {
@@ -147,8 +129,6 @@ struct AgentProviderAdapterTests {
         #expect(rendered == "You are terse.\n\nGo.")
     }
 
-    // MARK: - Refusals and status
-
     @Test("media is refused, never dropped")
     func refusesMediaInsteadOfDroppingIt() async throws {
         let agent = StubAgent(output: "should not be reached")
@@ -192,8 +172,6 @@ struct AgentProviderAdapterTests {
         #expect(chunks.first?.delta == "one shot")
         #expect(chunks.first?.isComplete == true)
     }
-
-    // MARK: - Routing
 
     @Test("the adapter is a provider a router can hold")
     func adapterIsAnAIProvider() async throws {

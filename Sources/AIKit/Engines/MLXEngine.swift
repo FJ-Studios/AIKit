@@ -2,9 +2,8 @@
     import Foundation
     import NetKit
 
-    /// Runtime engine for Apple MLX models.
-    /// Supports LLM (GGUF/MLX), video generation (mlx-video), and audio (mlx-audio).
-    /// Uses shell-out to Python mlx packages initially, with path to Swift-native via MLX Swift bindings.
+    /// Runtime engine for Apple MLX models. Supports LLM (GGUF/MLX), video generation (mlx-video), and audio
+    /// (mlx-audio). Uses shell-out to Python mlx packages initially, with path to Swift-native via MLX Swift bindings.
     final class MLXEngine: RuntimeEngine, @unchecked Sendable {
         let id = "mlx"
         let displayName = "Apple MLX"
@@ -13,14 +12,6 @@
         /// Path to Python binary. Auto-detected or user-configured.
         private let pythonPath: String
         /// Where `mlx_lm.server` listens, as settings say.
-        ///
-        /// INJECTED and required (W22, BR-AIL-20). It used to be read from an
-        /// environment variable inside this type, falling back to port 8080 on
-        /// this machine when the host had not set one — a library initializer
-        /// reading its host's environment and then guessing. An engine that
-        /// guesses an address answers from the wrong server without saying so.
-        /// The variable is named in `AIKitAssemblyTests`, which is also the
-        /// ratchet that keeps it out of Sources.
         private let serverAddress: AIServerAddress
         /// Python module for video generation.
         private let mlxVideoModule: String
@@ -28,12 +19,8 @@
         private var _loadedModels: [ModelIdentifier] = []
 
         /// - Parameters:
-        ///   - serverAddress: where `mlx_lm.server` listens. No default: see
-        ///     ``serverAddress``.
-        ///   - pythonPath: the python binary, auto-detected when nil.
         init(serverAddress: AIServerAddress, pythonPath: String? = nil) {
             self.serverAddress = serverAddress
-            // Auto-detect python3 path if not provided.
             if let path = pythonPath {
                 self.pythonPath = path
             } else if ShellRunner.commandExists("python3") {
@@ -45,7 +32,6 @@
         }
 
         var isAvailable: Bool {
-            // MLX requires macOS on Apple Silicon.
             #if arch(arm64)
                 return true
             #else
@@ -57,12 +43,10 @@
         func detectCapabilities() -> AICapabilities {
             var caps: AICapabilities = []
 
-            // Check for mlx-video
             if ShellRunner.commandExists("python3") {
                 caps.insert(.videoGeneration)
             }
 
-            // On Apple Silicon: advertise synthesis when mlx_lm is importable.
             #if arch(arm64)
                 if ShellRunner.commandExists("python3") {
                     caps.insert(.synthesis)
@@ -72,8 +56,6 @@
 
             return caps
         }
-
-        // MARK: - RuntimeEngine
 
         func loadModel(_ descriptor: ModelDescriptor) async throws -> any AIProvider {
             guard isAvailable else {
@@ -92,8 +74,6 @@
             } else if descriptor.domain == .llm
                 || descriptor.capabilities.contains(.textGeneration)
                 || descriptor.capabilities.contains(.synthesis) {
-                // LLM domain — HTTP-server mode via mlx_lm.server OpenAI-compat endpoint.
-                // In-process (MLX Swift bindings) is a future enhancement (spec OQ2).
                 let llmCaps: AICapabilities = [.textGeneration, .synthesis]
                 provider = try HTTPAIProvider(
                     entry: AIProviderEntry(

@@ -21,23 +21,9 @@ public struct ModelDescriptor: Sendable, Codable, Identifiable, Equatable {
     public var updatedAt: Date?
 
     /// Minimum free RAM needed to load this model, in gigabytes.
-    ///
-    /// A number somebody measured on a real device, not a computed figure.
-    /// `nil` means unmeasured, which `DeviceCapability.canLoad` reads as "do
-    /// not refuse" — never as "needs nothing".
-    ///
-    /// Folded in from shikki-client's `CatalogEntry.minRAMGB` in W7 of spec
-    /// ai-layer-aikit-core-2026-10-31: the client's `Registry/` defined a
-    /// second `ModelDescriptor`, and this one is the survivor.
     public var minRAMGB: Double?
 
     /// Expected tokens-per-second per Apple silicon class.
-    ///
-    /// Lets a caller say "expected ~20 tok/s" before a user commits to a
-    /// 2.4 GB download. An absent class falls back to
-    /// `DeviceCapability.estimatedTokPerSecFloor`.
-    ///
-    /// Folded in from shikki-client's `CatalogEntry.estimatedTokPerSec`.
     public var estimatedTokPerSec: [DeviceClass: Double]
 
     public init(
@@ -109,14 +95,7 @@ public struct ModelDescriptor: Sendable, Codable, Identifiable, Equatable {
         case estimatedTokPerSec
     }
 
-    /// Decodes a descriptor, including one stored before the device fields
-    /// existed.
-    ///
-    /// `LocalModelStore` writes descriptors to disk, so a store written by an
-    /// earlier version must stay readable: a missing `estimatedTokPerSec` means
-    /// no measurements, not a corrupt store. Without this the synthesized
-    /// decoder would throw `keyNotFound` on every pre-W7 registry — the same
-    /// failure `AIRequest.inputs` and `AIResponse.providerID` already guard.
+    /// Decodes a descriptor, including one stored before the device fields existed.
     public init(from decoder: Decoder) throws {
         let container = try decoder.container(keyedBy: CodingKeys.self)
         id = try container.decode(ModelIdentifier.self, forKey: .id)

@@ -1,15 +1,8 @@
 import Foundation
 import Testing
 
-/// T-AIL-38, W19 of spec ai-layer-aikit-core-2026-10-31: AIKit builds on the
-/// packages the fleet ships today, before the AIWire rework (W20-W26) builds on
-/// them.
-///
-/// The manifest is the thing under test, so the suite reads `Package.swift` and
-/// `Package.resolved` from the package root. The iOS half of T-AIL-38 (ShellKit
-/// stays out of the iOS link, TOMLKit and CoreKit link for iOS) is the wave's
-/// `xcodebuild -destination 'generic/platform=iOS'` gate; this suite pins the
-/// declarations that gate depends on.
+/// T-AIL-38, W19 of spec ai-layer-aikit-core-2026-10-31: AIKit builds on the packages the fleet ships today, before the
+/// AIWire rework (W20-W26) builds on them.
 @Suite("Fleet packages in the manifest (W19)")
 struct FleetPackagesManifestTests {
 
@@ -23,24 +16,8 @@ struct FleetPackagesManifestTests {
         var testDescription: String { "\(identity) \(url) from \(floor)" }
     }
 
-    /// RAISED 2026-11-14 with a measurement, which is the only reason a floor
-    /// in this table ever moves. `git ls-remote --tags` on each canonical URL
-    /// on that date: NetKit `v3.1.0`, CoreKit `0.16.0`, ShellKit `v0.6.0`.
-    /// NetKit and ShellKit moved; CoreKit's floor is already its newest tag and
-    /// is unchanged.
-    ///
-    /// Both moves are additive — no public API this package uses changed — so
-    /// no source moved with them. ShellKit 0.6.0 is the one that matters here:
-    /// `DetachedProcess.exitCode()` could hang forever on macOS because it
-    /// waited with `Process.waitUntilExit()` on a GCD worker thread, which has
-    /// no run loop for that call to spin. Every CLI provider in this package
-    /// reaches a subprocess from async code, so that hang was reachable from
-    /// this very suite.
-    ///
-    /// This table failing is this ratchet WORKING: it is what makes a fleet
-    /// bump a deliberate edit in two places rather than a manifest drifting
-    /// alone. The number is never raised to make a red test pass — it is
-    /// raised to record a tag that exists.
+    /// RAISED 2026-11-14 with a measurement, which is the only reason a floor in this table ever moves. `git ls-remote
+    /// --tags` on each canonical URL on that date: NetKit `v3.1.0`, CoreKit `0.16.0`, ShellKit `v0.6.0`.
     static let requirements: [Requirement] = [
         Requirement(identity: "netkit", url: "https://github.com/obyw-one/NetKit.git", floor: "3.1.0"),
         Requirement(identity: "corekit", url: "https://github.com/obyw-one/CoreKit.git", floor: "0.16.0"),
@@ -49,9 +26,9 @@ struct FleetPackagesManifestTests {
     ]
 
     private static let packageRoot = URL(filePath: #filePath)
-        .deletingLastPathComponent()  // AIKitTests
-        .deletingLastPathComponent()  // Tests
-        .deletingLastPathComponent()  // package root
+        .deletingLastPathComponent()
+        .deletingLastPathComponent()
+        .deletingLastPathComponent()
 
     private static func manifest() throws -> String {
         try String(contentsOf: packageRoot.appending(path: "Package.swift"), encoding: .utf8)
@@ -107,8 +84,6 @@ struct FleetPackagesManifestTests {
         #expect(manifest.contains(".product(name: \"CoreKit\", package: \"CoreKit\")"))
         #expect(manifest.contains(".product(name: \"TOMLKit\", package: \"TOMLKit\")"))
     }
-
-    // MARK: - Package.resolved (format v2 and v3)
 
     private struct ResolvedFile: Decodable {
         let pins: [Pin]

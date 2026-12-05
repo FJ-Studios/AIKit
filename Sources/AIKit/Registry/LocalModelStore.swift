@@ -7,10 +7,6 @@ private let storeLogger = Logger(label: "aikit.registry.local-model-store")
 /// Errors the manifest layer throws.
 public enum LocalModelStoreError: Error, Equatable {
     /// The manifest file exists but could not be decoded.
-    ///
-    /// A corrupt manifest must not be silently treated as empty: returning `[]`
-    /// would let the next write overwrite every recorded model. The caller must
-    /// decide whether to surface the error or recover.
     case corruptManifest
 }
 
@@ -35,38 +31,6 @@ public struct LocalModel: Sendable, Codable, Equatable {
 }
 
 /// The manifest of what this device downloaded, and where each model sits.
-///
-/// W23 of spec ai-layer-aikit-core-2026-10-31 took this store's locations away
-/// from it. AIKit#18 r4500478370 and r4500481612, on the two lines that are
-/// gone:
-///
-/// > *"Move this in the constructors init and remove the fact the base path
-/// > should be optional and this parameter should be name more baseUrl than
-/// > basePath because it's an url"*
-///
-/// > *"This smell, it arrive like this hardcoded so it can drift and from my
-/// > perspective it should be link to a protocol from CoreKit to manage SoT of
-/// > the resource"*
-///
-/// Both are answered by the same change, and it is stronger than the rename
-/// asked for: there is no base path parameter at all, optional or not, and no
-/// URL to name. The store holds an injected CoreKit ``PathResolving`` and asks
-/// it where each thing lives, from a ``VirtualPathOwning`` declaration —
-/// ``LocalModelManifest`` for the manifest, ``LocalModelDirectory`` for one
-/// model's folder. So:
-///
-/// - nothing here can drift from ``ModelStore``: both resolve through the one
-///   layer, against the one ``AIKitNode/models`` node, and there is no second
-///   spelling of the root to disagree with (the drift that put one 4 GB model
-///   in two directories at once, measured 2026-10-31);
-/// - the manifest is read and written by CoreKit's own typed document store
-///   (``OwnedResourceStore``) rather than by a hand-rolled `JSONEncoder`-to-file
-///   pair;
-/// - the directory separator is never spelled here, so the same declaration
-///   resolves on macOS, iOS, Linux and Windows.
-///
-/// `@unchecked Sendable` is unchanged and still earned the same way: every
-/// member is a `let`, and the file I/O is `FileManager`'s own.
 public final class LocalModelStore: @unchecked Sendable {
 
     /// The injected resolver. Prod and tests differ by its root and by nothing
@@ -74,19 +38,11 @@ public final class LocalModelStore: @unchecked Sendable {
     private let paths: any PathResolving
 
     /// CoreKit's typed document store over ``LocalModelManifest``.
-    ///
-    /// The model is the OWNER's `Document` and not a parameter this type picks,
-    /// so a reader and a writer of the manifest cannot disagree about what is
-    /// in the file (CoreKit `VirtualDocumentOwning`).
     private let manifest: OwnedResourceStore<[LocalModel]>
 
     private let fileManager: FileManager
 
     /// - Parameter paths: the injected path layer. It must have AIKit's owners
-    ///   registered (``AIKitPaths/owners``), or construction refuses by name
-    ///   rather than writing into a second, invisible tree.
-    /// - Throws: `VirtualPathError` when the manifest cannot be placed —
-    ///   an unregistered owner, or a root the layer refused.
     public init(paths: any PathResolving) throws(VirtualPathError) {
         self.paths = paths
         self.manifest = try OwnedResourceStore(LocalModelManifest(), paths: paths)
@@ -97,10 +53,6 @@ public final class LocalModelStore: @unchecked Sendable {
     public var manifestURL: URL { manifest.url }
 
     /// List all locally downloaded models.
-    ///
-    /// - Throws: ``LocalModelStoreError/corruptManifest`` when the manifest file
-    ///   exists but cannot be decoded. A missing manifest is not an error; it
-    ///   means the store is fresh and the result is `[]`.
     public func listLocal() throws -> [LocalModel] {
         try loadManifest()
     }
@@ -112,10 +64,6 @@ public final class LocalModelStore: @unchecked Sendable {
     }
 
     /// Where one file of a model is written, resolved by the path layer.
-    ///
-    /// Returns a ``ModelFileDestination`` and not a `URL`: a writer takes the
-    /// resolved location as a TYPE, so no caller can compose one by appending
-    /// to whatever it happened to hold.
     public func fileURL(
         for id: ModelIdentifier, named filename: String
     ) throws(VirtualPathError) -> ModelFileDestination {
@@ -124,17 +72,11 @@ public final class LocalModelStore: @unchecked Sendable {
     }
 
     /// Check if a model is downloaded.
-    ///
-    /// - Throws: ``LocalModelStoreError/corruptManifest`` when the manifest
-    ///   exists but cannot be decoded.
     public func isDownloaded(_ id: ModelIdentifier) throws -> Bool {
         try loadManifest().contains { $0.descriptor.id == id }
     }
 
     /// Record a downloaded model in the manifest.
-    ///
-    /// The directory is created by the write, not by this call: resolution
-    /// creates nothing, the writer creates what it needs (CoreKit BR-RP-01).
     public func register(_ descriptor: ModelDescriptor, at path: URL) throws {
         var models = try loadManifest()
 
@@ -169,9 +111,6 @@ public final class LocalModelStore: @unchecked Sendable {
     }
 
     /// Total disk usage of all downloaded models.
-    ///
-    /// - Throws: ``LocalModelStoreError/corruptManifest`` when the manifest
-    ///   exists but cannot be decoded.
     public func totalSizeBytes() throws -> Int64 {
         try loadManifest().reduce(0) { $0 + $1.sizeOnDisk }
     }
@@ -179,13 +118,6 @@ public final class LocalModelStore: @unchecked Sendable {
     // MARK: - Private
 
     /// The manifest, or `[]` when it was never written.
-    ///
-    /// A missing document is `nil` from ``OwnedResourceStore``, never an error,
-    /// which is the same distinction this store always drew: fresh is not
-    /// corrupt. Anything else — unreadable, undecodable — is reported as
-    /// ``LocalModelStoreError/corruptManifest`` with the underlying reason
-    /// logged, because an empty list here would be overwritten on the next
-    /// write and take every recorded model with it.
     private func loadManifest() throws -> [LocalModel] {
         do {
             return try manifest.load() ?? []

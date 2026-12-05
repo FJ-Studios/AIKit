@@ -8,17 +8,10 @@ import Testing
 
 @testable import AIKitMLX
 
-/// W13 of spec ai-layer-aikit-core-2026-10-31: one cache root, every file
-/// verified against the checksum the hub published, and progress measured in
-/// bytes.
-///
-/// No test reaches a server (BR-AIL-12): the index and the transfer are the
-/// injected closures `MLXHubDownloader` takes, and the stub counts what it was
-/// asked to do.
+/// W13 of spec ai-layer-aikit-core-2026-10-31: one cache root, every file verified against the checksum the hub
+/// published, and progress measured in bytes.
 @Suite("MLXHubDownloader")
 struct MLXHubDownloaderTests {
-
-    // MARK: - Fixtures
 
     /// A hub that exists only in memory, and remembers what it was asked.
     private final class StubHub: @unchecked Sendable {
@@ -59,8 +52,6 @@ struct MLXHubDownloaderTests {
         }
 
         var index: MLXHubDownloader.FileIndex {
-            // `NSLock.lock()` is unavailable from an async context; the scoped
-            // `withLock` is the async-safe form.
             { [self] _, _ in
                 let error = lock.withLock {
                     indexCallCount += 1
@@ -84,8 +75,6 @@ struct MLXHubDownloaderTests {
                     withIntermediateDirectories: true
                 )
 
-                // Report as a real transfer would: a running byte count, not
-                // one call at the end.
                 let total = Int64(data.count)
                 var written: Int64 = 0
                 while written < total {
@@ -97,13 +86,7 @@ struct MLXHubDownloaderTests {
         }
     }
 
-    /// A sandbox with a resolved store root and one external library, both
-    /// empty.
-    ///
-    /// W23 of spec ai-layer-aikit-core-2026-10-31: the store has no root of its
-    /// own any more, so the sandbox builds the PRODUCTION path layer
-    /// (`AIKitPaths.layer`) over a run-scoped `TestScratch` root and injects
-    /// it. The layer's `models` node IS the store's root.
+    /// A sandbox with a resolved store root and one external library, both empty.
     private final class Sandbox {
         let scratch: TestScratch
         let base: URL
@@ -139,17 +122,7 @@ struct MLXHubDownloaderTests {
         SHA256.hash(data: data).map { String(format: "%02x", $0) }.joined()
     }
 
-    /// A planner whose two measurements are STATED, not taken from this
-    /// machine.
-    ///
-    /// W33 of spec ai-layer-aikit-core-2026-10-31 put a plan in front of the
-    /// transfer loop (BR-AIL-23), and the default planner measures the real
-    /// volume and the real network path. Left at the default, every suite here
-    /// would depend on how full the builder's disk is and on whether the
-    /// operator happens to be tethered — a red suite on a hotspot, which is a
-    /// sandbox escape, not a finding. The space is generous and the path is
-    /// unrestricted, so these suites assert what they are about; the plan's own
-    /// refusals are asserted in `ModelDownloadPlanTests`.
+    /// A planner whose two measurements are STATED, not taken from this machine.
     static let statedPlanner = ModelDownloadPlanner(
         freeSpace: { _ in 1024 * 1024 * 1024 * 1024 },
         networkPath: { .unrestricted }
@@ -164,8 +137,6 @@ struct MLXHubDownloaderTests {
             "model.safetensors": Data(repeating: 0x5A, count: weightBytes),
         ]
     }
-
-    // MARK: - T-AIL-27
 
     @Test("A load writes under one root, and a second load downloads nothing")
     func oneCacheRoot() async throws {
@@ -186,7 +157,6 @@ struct MLXHubDownloaderTests {
             progressHandler: { _ in }
         )
 
-        // One root: the directory is under the store's root and nowhere else.
         #expect(directory.path.hasPrefix(sandbox.root.path))
         #expect(try directory == sandbox.store.directory(forRepository: Self.repository))
         for path in hub.files.map(\.path) {
@@ -198,7 +168,6 @@ struct MLXHubDownloaderTests {
         }
         #expect(hub.transferred.sorted() == ["config.json", "model.safetensors"])
 
-        // Nothing landed in the extra root, which this store may only read.
         let extraContents = try FileManager.default.contentsOfDirectory(
             at: sandbox.extraRoot,
             includingPropertiesForKeys: nil
@@ -228,7 +197,6 @@ struct MLXHubDownloaderTests {
         let contents = Self.sampleContents(weightBytes: 2048)
         let hub = StubHub(contents: contents)
 
-        // The operator already has the weights, under LM Studio's root.
         let weights = try #require(contents["model.safetensors"])
         let existing = sandbox.extraRoot
             .appendingPathComponent(Self.repository)
@@ -258,7 +226,6 @@ struct MLXHubDownloaderTests {
             "the weights were on disk already; only the config had to be fetched"
         )
 
-        // Linked, not copied: one copy of the bytes under two names.
         let adopted = directory.appendingPathComponent("model.safetensors")
         let adoptedAttributes = try FileManager.default.attributesOfItem(atPath: adopted.path)
         let existingAttributes = try FileManager.default.attributesOfItem(atPath: existing.path)
@@ -296,8 +263,6 @@ struct MLXHubDownloaderTests {
         #expect(MLXHubDownloader.matches("model.safetensors", []))
         #expect(MLXHubDownloader.matches("model.safetensors", ["*.safetensors"]))
         #expect(!MLXHubDownloader.matches("config.json", ["*.safetensors"]))
-        // `*.json` is meant to reach a nested file too, which is why `fnmatch`
-        // runs with no FNM_PATHNAME.
         #expect(MLXHubDownloader.matches("subdir/config.json", ["*.json"]))
         #expect(MLXHubDownloader.matches("config.json", ["*.safetensors", "*.json"]))
     }
@@ -365,9 +330,6 @@ struct MLXHubDownloaderTests {
         let published = Data(repeating: 0x11, count: 4096)
         let hub = StubHub(contents: ["model.safetensors": published])
 
-        // The hub lists the digest of `published`; the transfer delivers
-        // something else, which is what a truncated or substituted download
-        // looks like from here.
         let corrupt = Data(repeating: 0x22, count: 4096)
         let downloader = MLXHubDownloader(
             store: sandbox.store,
@@ -435,8 +397,6 @@ struct MLXHubDownloaderTests {
         #expect(hub.transferred.isEmpty, "refused before a byte was fetched")
     }
 
-    // MARK: - T-AIL-28
-
     @Test("Progress is bytes across a large file, and hashing reports its own")
     func progressIsBytes() async throws {
         let sandbox = try Sandbox()
@@ -468,8 +428,6 @@ struct MLXHubDownloaderTests {
         let observed = downloadReports.all
         #expect(!observed.isEmpty)
 
-        // The unit is bytes, not a count of files: two files whose sizes differ
-        // by four orders of magnitude cannot both be "half the work".
         #expect(
             observed.allSatisfy { $0.1 == expectedTotal },
             "every report's total is the byte total, measured \(expectedTotal)"
@@ -481,8 +439,6 @@ struct MLXHubDownloaderTests {
             "bytes completed only ever go up"
         )
 
-        // Reported DURING the 12 MB file, not only at its end: the stub reports
-        // every 4 MB, so there are intermediate values strictly inside the file.
         let small = Int64(try #require(contents["config.json"]).count)
         let midFile = observed.filter { $0.0 > small && $0.0 < expectedTotal }
         #expect(
@@ -490,8 +446,6 @@ struct MLXHubDownloaderTests {
             "a 12 MB file reported in 4 MB chunks shows intermediate byte counts, saw \(midFile.count)"
         )
 
-        // Hashing is its own progress: seconds of reading that move no bytes
-        // over the network would otherwise render as a frozen download bar.
         let weightHashing = hashReports.all.filter { $0.path == "model.safetensors" }
         #expect(
             weightHashing.count >= 3,
@@ -545,12 +499,7 @@ struct MLXHubDownloaderTests {
     }
 }
 
-// MARK: - Collectors
-
 /// Collects `(completed, total)` from a `@Sendable` progress callback.
-///
-/// `Synchronization.Mutex` would be the modern answer and needs macOS 15; this
-/// package targets macOS 14, so the lock is explicit.
 private final class Reports: @unchecked Sendable {
     private let lock = NSLock()
     private var storage: [(Int64, Int64)] = []

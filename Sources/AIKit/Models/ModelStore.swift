@@ -1,51 +1,17 @@
 import CoreKit
 import Foundation
 
-// SHA-256 and SHA-1 from whichever module this platform has (W30 of spec
-// ai-layer-aikit-core-2026-10-31). CryptoKit is Apple-only; swift-crypto's
-// `Crypto` is its API-compatible stand-in, and the two hashes used here
-// (`SHA256`, `Insecure.SHA1`) have the same spelling in both. Importing both
-// where both exist would make every `SHA256` ambiguous, hence `#if`/`#else`
-// and not two unconditional imports.
 #if canImport(CryptoKit)
     import CryptoKit
 #else
     import Crypto
 #endif
 
-// MARK: - The tree AIKit declares
-
-/// The nodes AIKit owns in the host's virtual tree (CoreKit
-/// ``VirtualNodeNaming``).
-///
-/// W23 of spec ai-layer-aikit-core-2026-10-31, AIKit#18 r4500361107:
-/// *"from CoreKit I guess we are supposed to start to have an abstract system
-/// with a default implementation … I want to be sure even for stores we use
-/// also my protocol and implementation we have in our Core SPM"*.
-///
-/// One node, because AIKit has one place on disk: everything about models on
-/// this device. Where that node actually SITS is not declared here and cannot
-/// be — the host injects the root, and may serve this one node from somewhere
-/// else entirely (`PathLayer`'s `nodeRoots`), which is how a model library on
-/// an external disk becomes a settings value rather than a code change.
-///
-/// There is no `defaultRoot` any more. A default root is a second source of
-/// truth for a location the host owns, and two spellings of "the cache root"
-/// is exactly how one 4 GB model came to sit in two directories at once
-/// (measured 2026-10-31: `mlx-community/Mistral-7B-Instruct-v0.3-4bit`'s
-/// `model.safetensors`, 4077480215 bytes, inodes 939711379 and 939711382,
-/// both hashing to `d7182d88…503d`).
-///
-/// For a host that wants the layout AIKit shipped before this wave, the wiring
-/// is exact and loses nothing: mount the layer's root at the operator's
-/// `.aikit` directory and this node resolves to the same `.aikit/models` every
-/// existing download already sits in.
+/// The nodes AIKit owns in the host's virtual tree (CoreKit ``VirtualNodeNaming``).
 public enum AIKitNode: String, VirtualNodeNaming {
     /// Model weights, manifests and verification receipts.
     case models
 }
-
-// MARK: - Owners
 
 /// The manifest ``LocalModelStore`` keeps: every model this device downloaded.
 public struct LocalModelManifest: VirtualDocumentOwning {
@@ -111,14 +77,7 @@ public struct ModelRepositoryDirectory: VirtualPathOwning {
     }
 }
 
-/// One file inside a repository's directory, at the repository-relative path
-/// the hub published.
-///
-/// That path comes from a remote index, so it is PARSED into validated
-/// components rather than appended as a string: `../../../.ssh/authorized_keys`
-/// is a legal thing for a hub to return and is not a legal place to write. A
-/// ``PathSegment`` cannot hold `..` or a separator, so the refusal happens
-/// here, before any URL exists, and names the component that offended.
+/// One file inside a repository's directory, at the repository-relative path the hub published.
 public struct ModelRepositoryFile: VirtualPathOwning {
     public static let placement = VirtualPlacement(
         node: AIKitNode.models, name: "model-repository-file")
@@ -133,9 +92,6 @@ public struct ModelRepositoryFile: VirtualPathOwning {
     }
 
     public func location() throws(VirtualPathError) -> VirtualPath {
-        // An empty path is not a file: `VirtualPath(parsing: "")` is the
-        // legitimate empty path, which here would resolve to the repository's
-        // own directory and let a listing name it as a file to write.
         let relative = try VirtualPath(parsing: path)
         guard !relative.isEmpty else { throw .emptySegment }
         return VirtualPath(try ModelStore.folded(repositoryID)).appending(relative)
@@ -161,14 +117,7 @@ public struct ModelVerificationReceipt: VirtualDocumentOwning {
     }
 }
 
-// MARK: - Composition
-
 /// What a host registers to let AIKit resolve its own locations.
-///
-/// An owner that was never added to the tree is refused BY NAME when it is
-/// resolved (`VirtualPathError.unregisteredOwner`) rather than silently writing
-/// into a second, invisible tree — so this list is the whole wiring contract,
-/// and ``layer(root:nodeRoots:)`` is it in one line.
 public enum AIKitPaths {
 
     /// Every owner kind AIKit resolves.
@@ -181,26 +130,10 @@ public enum AIKitPaths {
         ModelVerificationReceipt.self,
     ]
 
-    /// The node vocabulary AIKit declares, for a host composing the whole tree
-    /// through `VirtualNodeRegistry`.
-    ///
-    /// Computed, not stored: `VirtualNodeNaming` is not `Sendable`, so a stored
-    /// array of its metatypes is a mutable global as far as the compiler is
-    /// concerned. The value is a literal of two static things and costs
-    /// nothing to rebuild.
+    /// The node vocabulary AIKit declares, for a host composing the whole tree through `VirtualNodeRegistry`.
     public static var nodes: [any VirtualNodeNaming.Type] { [AIKitNode.self] }
 
     /// A `PathLayer` over `root` with AIKit's owners registered.
-    ///
-    /// The SAME type production and tests use: a test differs by the root it
-    /// passes and by nothing else (CoreKit BR-RP-03), which is what makes
-    /// `ModelStoreTests.locationsComeFromThePathLayer` an assertion about the
-    /// production composition rather than about a test double.
-    ///
-    /// - Parameters:
-    ///   - root: the injected root; an absolute file URL.
-    ///   - nodeRoots: an AIKit node served from somewhere other than below
-    ///     `root` — a models directory on an external disk, say.
     public static func layer(
         root: URL,
         nodeRoots: [AIKitNode: URL] = [:]
@@ -209,24 +142,7 @@ public enum AIKitPaths {
     }
 }
 
-// MARK: - A library another application owns
-
-/// A directory some OTHER application fills with model weights, which AIKit may
-/// READ and never writes to.
-///
-/// A Mac that runs LM Studio already holds the weights an on-device provider
-/// wants; downloading them again is 4 GB of nothing. These are not AIKit's
-/// nodes — they are outside the host's root, so they are injected as URLs and
-/// no node declares them (a node whose base escaped the root would fail
-/// CoreKit's `VirtualNodeNamingRatchet`, correctly).
-///
-/// The location is ``VirtualPath`` COMPONENTS, not a string with separators in
-/// it (AIKit#18 r4500366145 and r4500367342: *"here it miss probably the case
-/// of Linux & windows"*). One declaration therefore renders as
-/// `~/.lmstudio/models` on macOS and Linux and as
-/// `%USERPROFILE%\.lmstudio\models` on Windows, because
-/// ``VirtualPath/fileURL(under:)`` builds a `URL` component by component and
-/// the separator is never typed here at all.
+/// A directory some OTHER application fills with model weights, which AIKit may READ and never writes to.
 public struct ExternalModelLibrary: Sendable, Equatable {
 
     /// The application that owns the directory, for a message a human reads.
@@ -245,15 +161,6 @@ public struct ExternalModelLibrary: Sendable, Equatable {
     }
 
     /// The libraries worth probing on the platform this binary was built for.
-    ///
-    /// Home-relative on every desktop platform, which is why one row serves
-    /// all three: LM Studio's documented default model directory is
-    /// `~/.lmstudio/models`, and HuggingFace's `HF_HOME` defaults to
-    /// `~/.cache/huggingface` with the hub cache at `$HF_HOME/hub`.
-    ///
-    /// EMPTY on iOS and the other sandboxed platforms, and that is the whole
-    /// enforcement of BR-AIL-14's "on iOS the only root is the app's own
-    /// container": there is nothing else in the list to read.
     public static var knownForHost: [ExternalModelLibrary] {
         #if os(macOS)
             return [
@@ -261,9 +168,6 @@ public struct ExternalModelLibrary: Sendable, Equatable {
                 ExternalModelLibrary(
                     application: "HuggingFace hub cache",
                     path: VirtualPath(".cache", "huggingface", "hub")),
-                // AIKit's own former second root, measured holding a duplicate
-                // of the Mistral weights on 2026-10-31. Kept as a READ root so
-                // that duplicate is reused instead of downloaded again.
                 ExternalModelLibrary(
                     application: "AIKit (legacy cache)",
                     path: VirtualPath("Library", "Caches", "models")),
@@ -281,59 +185,25 @@ public struct ExternalModelLibrary: Sendable, Equatable {
     }
 
     /// ``knownForHost`` resolved below `home`, in order.
-    ///
-    /// The home directory is a parameter, so the one place that decides it is
-    /// the host's composition root and a test never reads the operator's real
-    /// one.
     public static func knownURLs(under home: URL) -> [URL] {
         knownForHost.map { $0.url(under: home) }
     }
 }
 
-// MARK: - Where a model file is written
-
 /// A place inside the store where one model file may be written.
-///
-/// Only ``ModelStore`` mints one, and only by resolving an owner through the
-/// injected path layer, so a writer cannot be handed a URL somebody composed:
-/// the type IS the proof that the location came from the layer. This is what
-/// replaced the `URL?` that `destination(for:ofRepository:)` used to return,
-/// where `nil` meant "escaped" and said nothing about why.
 public struct ModelFileDestination: Sendable, Equatable {
 
     /// The resolved file location.
     public let url: URL
 
-    /// Internal, and deliberately NOT the memberwise signature: the argument
-    /// label says where the URL came from, and a caller outside AIKit has no
-    /// way to make one at all.
+    /// Internal, and deliberately NOT the memberwise signature: the argument label says where the URL came from, and a
+    /// caller outside AIKit has no way to make one at all.
     init(resolved url: URL) {
         self.url = url
     }
 }
 
-// MARK: - A file the hub published
-
-/// The checksum a hub published for one file, and the algorithm that produced
-/// it.
-///
-/// Two algorithms, because HuggingFace publishes two. Measured on
-/// `mlx-community/Mistral-7B-Instruct-v0.3-4bit` on 2026-10-31, from
-/// `/api/models/<id>/tree/main`:
-///
-/// ```
-/// model.safetensors   oid 92ae3de5…  lfs.oid d7182d88…503d  size 4077480215
-/// config.json         oid 68b84bf6…  (no lfs object)        size 721
-/// ```
-///
-/// `shasum -a 256` of the 4 GB weights file returns `d7182d88…503d`, so
-/// `lfs.oid` IS the file's SHA-256. `git hash-object config.json` returns
-/// `68b84bf6…`, so the tree's own `oid` on a non-LFS file is the git blob
-/// SHA-1 — `sha1("blob <bytes>\0" + content)`.
-///
-/// Both are therefore verifiable, which matters: an LFS object is published
-/// only for the large files (weights, `tokenizer.model`), and refusing every
-/// file without one would refuse every model over its `config.json`.
+/// The checksum a hub published for one file, and the algorithm that produced it.
 public enum ModelFileDigest: Sendable, Equatable, Hashable {
     /// SHA-256, as published in a tree entry's `lfs.oid`.
     case sha256(String)
@@ -364,9 +234,6 @@ public struct ModelFile: Sendable, Equatable {
     /// Size in bytes, as published.
     public let sizeBytes: Int64
     /// The published checksum, or `nil` when the hub published none.
-    ///
-    /// `nil` is not "fine": ``ModelStore`` refuses an unverifiable file rather
-    /// than storing bytes it cannot vouch for.
     public let digest: ModelFileDigest?
 
     public init(path: String, sizeBytes: Int64, digest: ModelFileDigest?) {
@@ -376,17 +243,9 @@ public struct ModelFile: Sendable, Equatable {
     }
 }
 
-// MARK: - Errors
-
 /// Why a model file was refused.
-///
-/// Every case names the file, because "the download failed" sends an operator
-/// looking at the network when the bytes on disk are the news.
 public enum ModelStoreError: Error, LocalizedError, Equatable {
     /// The bytes on disk do not hash to what the hub published.
-    ///
-    /// Carries both digests: a reader who sees only "mismatch" cannot tell a
-    /// truncated download from the wrong file entirely.
     case digestMismatch(file: String, algorithm: String, expected: String, actual: String)
 
     /// The hub published no checksum for this file, so it cannot be verified.
@@ -399,11 +258,6 @@ public enum ModelStoreError: Error, LocalizedError, Equatable {
     case pathEscapesStore(String)
 
     /// The path layer refused to resolve a location, and why.
-    ///
-    /// Carries the `VirtualPathError` itself rather than its sentence, so a
-    /// caller can act on the REASON — an owner missing from the registry is a
-    /// wiring bug in the host, a forbidden character is bad data from a hub —
-    /// instead of matching on prose.
     case unresolvableLocation(resource: String, reason: VirtualPathError)
 
     public var errorDescription: String? {
@@ -432,100 +286,32 @@ public enum ModelStoreError: Error, LocalizedError, Equatable {
     }
 }
 
-// MARK: - The store
-
 /// The one place that answers "do we have this model".
-///
-/// W13 of spec ai-layer-aikit-core-2026-10-31 built it. Two problems, measured
-/// on this machine on 2026-10-31, motivate it:
-///
-/// 1. **One model, stored twice.** `model.safetensors` of
-///    `mlx-community/Mistral-7B-Instruct-v0.3-4bit` is 4077480215 bytes at
-///    inode 939711379 under `~/.cache/huggingface/hub/…/blobs/` and 4077480215
-///    bytes at inode 939711382 under `~/Library/Caches/models/…`. Both hash to
-///    `d7182d88…503d`: identical content, 4 GB spent twice, because two
-///    downloaders each kept their own root.
-/// 2. **A download proved nothing.** The 2.x `HubApi` compared a local hash to
-///    the expected one in offline mode only, so a normal download was accepted
-///    on its HTTP status alone.
-///
-/// So this type owns both answers. ``locate(_:ofRepository:onProgress:)`` finds
-/// a file AIKit already has — in its own node or in an injected external
-/// library such as LM Studio's — and vouches for it by checksum before reusing
-/// it. ``adopt(_:as:)`` brings it in by **hard link**, never by copy, so a
-/// shared file takes no second space. ``acceptDownloaded(_:at:onProgress:)``
-/// hashes what arrived and deletes it on a mismatch.
-///
-/// W23 then took its LOCATIONS away from it (AIKit#18 r4500361107,
-/// r4500366145, r4500367342, r4500373871). Every path this store answers is
-/// resolved by the injected CoreKit ``PathResolving`` from a
-/// ``VirtualPathOwning`` declaration — ``ModelRepositoryDirectory``,
-/// ``ModelRepositoryFile``, ``ModelVerificationReceipt`` — so:
-///
-/// - the store names no directory and spells no separator, and the one place a
-///   separator is named at all is ``PathSeparator`` in CoreKit;
-/// - moving the root moves every location this store answers, with no code
-///   change, which is what the host's settings do and what
-///   `ModelStoreTests.locationsComeFromThePathLayer` asserts;
-/// - a path that arrives from a hub is parsed into validated
-///   ``PathSegment``s, so a traversal is unrepresentable rather than
-///   detected.
-///
-/// It reaches no network and knows no MLX: it is given a `[ModelFile]` list and
-/// works on files. That is why it lives in `AIKit` rather than in `AIKitMLX`,
-/// and why a remote provider's consumer links it without linking MLX
-/// (BR-AIL-14).
 public struct ModelStore: Sendable {
-
-    // MARK: - Where it lives
 
     /// The injected resolver. Prod and tests differ by its root and by nothing
     /// else (CoreKit BR-RP-03).
     public let paths: any PathResolving
 
-    /// Directories AIKit may reuse a file FROM but never writes to, in probe
-    /// order.
-    ///
-    /// Injected, with no default: which other applications' libraries may be
-    /// read is the host's call, not a list compiled into a kit. See
-    /// ``ExternalModelLibrary/knownURLs(under:)`` for the documented defaults a
-    /// host can hand over in one line.
+    /// Directories AIKit may reuse a file FROM but never writes to, in probe order.
     public let externalLibraries: [URL]
 
-    /// `FileManager.default`, read rather than stored: `FileManager` is not
-    /// `Sendable`, and a stored one would cost this struct its `Sendable`
-    /// conformance — which `MLXHubDownloader` needs, because `Downloader` is
-    /// `Sendable`.
+    /// `FileManager.default`, read rather than stored: `FileManager` is not `Sendable`, and a stored one would cost
+    /// this struct its `Sendable` conformance — which `MLXHubDownloader` needs, because `Downloader` is `Sendable`.
     private var fileManager: FileManager { .default }
 
     /// - Parameters:
-    ///   - paths: the injected path layer. It must have AIKit's owners
-    ///     registered (``AIKitPaths/owners``), or every resolution refuses by
-    ///     name rather than guessing.
-    ///   - externalLibraries: directories to reuse from, never written to.
-    ///     Empty — the default — refuses reuse entirely.
     public init(paths: any PathResolving, externalLibraries: [URL] = []) {
         self.paths = paths
         self.externalLibraries = externalLibraries
     }
 
     /// The directory the `models` node is served from.
-    ///
-    /// Read from the layer on every access rather than stored, so a layer that
-    /// serves the node from elsewhere is honoured here too.
     public var modelsDirectory: URL {
         paths.base(of: AIKitNode.models)
     }
 
-    // MARK: - Layout
-
     /// A repository id as ONE directory name.
-    ///
-    /// The separator a repository id carries is POSIX on every platform (it is
-    /// a wire identifier, not a local path), so it is folded to `_` and the
-    /// result is validated as a single ``PathSegment``. A hostile id therefore
-    /// cannot climb out: `../../etc` names a directory called `.._.._etc`, and
-    /// anything a filesystem could not carry is refused here with its reason.
     static func folded(_ repositoryID: String) throws(VirtualPathError) -> PathSegment {
         try PathSegment(
             repositoryID.replacingOccurrences(
@@ -536,25 +322,11 @@ public struct ModelStore: Sendable {
     private static let foldedSeparator = "_"
 
     /// This store's directory for one repository id, e.g. `mlx-community/X`.
-    ///
-    /// Resolve-only: nothing is created, and the URL does not depend on what is
-    /// already on disk. That last part used to be false and was measured as a
-    /// test failure on a second `download` call: `appendingPathComponent`
-    /// consults the file system and appends a trailing slash only when the path
-    /// already exists as a directory, so one directory had two unequal `URL`s
-    /// over its lifetime. ``VirtualPath/fileURL(under:)`` builds the components
-    /// itself and cannot vary that way.
     public func directory(forRepository id: String) throws(ModelStoreError) -> URL {
         try resolve(ModelRepositoryDirectory(repositoryID: id), named: id)
     }
 
     /// Where `file` belongs inside this store.
-    ///
-    /// - Throws: ``ModelStoreError/pathEscapesStore(_:)`` when the hub's path is
-    ///   not a path inside the model's own directory — a traversal, a separator
-    ///   inside a component, an empty component;
-    ///   ``ModelStoreError/unresolvableLocation(resource:reason:)`` for anything
-    ///   else the layer refused, including an owner the host never registered.
     public func destination(
         for file: ModelFile, ofRepository id: String
     ) throws(ModelStoreError) -> ModelFileDestination {
@@ -583,14 +355,7 @@ public struct ModelStore: Sendable {
         }
     }
 
-    // MARK: - Hashing
-
     /// The digest of the file at `url`, computed the way `expected` was.
-    ///
-    /// Streams the file in 4 MB chunks and reports `(bytesHashed, totalBytes)`
-    /// as it goes. A 4 GB file takes seconds to read, and a caller with no
-    /// progress to show has no way to tell that from a hang — which is the
-    /// whole reason this reports at all.
     public func digest(
         ofFileAt url: URL,
         matching expected: ModelFileDigest,
@@ -607,8 +372,6 @@ public struct ModelStore: Sendable {
             return Self.hex(hasher.finalize())
 
         case .gitBlobSHA1:
-            // git hashes `"blob <byteCount>\0"` and then the content. Measured
-            // against `git hash-object config.json` on 2026-10-31.
             var hasher = Insecure.SHA1()
             hasher.update(data: Data("blob \(totalBytes)\u{0}".utf8))
             try Self.stream(url, totalBytes: totalBytes, onProgress: onProgress) {
@@ -619,12 +382,6 @@ public struct ModelStore: Sendable {
     }
 
     /// Whether the file at `url` is the one `file` describes.
-    ///
-    /// Never throws and never deletes: this is the question asked of a
-    /// CANDIDATE, including a file in somebody else's directory. Size is
-    /// checked first, so a wrong-sized candidate costs a `stat` instead of a
-    /// 4 GB read. A file with no published digest answers `false`, because
-    /// "we cannot tell" is not "yes".
     public func isVerified(
         fileAt url: URL,
         as file: ModelFile,
@@ -639,25 +396,7 @@ public struct ModelStore: Sendable {
         return actual == digest.hex
     }
 
-    // MARK: - Reuse
-
     /// A file AIKit already holds that IS `file`, or `nil`.
-    ///
-    /// Searches this store's own directory for the repository first, then each
-    /// external library. Candidates are probed, never enumerated: hashing every
-    /// multi-gigabyte file under three roots to answer one question would cost
-    /// more than the download it saves. The probes per library are
-    ///
-    /// - `<library>/blobs/<sha256>` — the HuggingFace cache names objects by
-    ///   their SHA-256, so a hit here is exact before a byte is read;
-    /// - `<library>/<repository id>/<path>` and
-    ///   `<library>/<folded repository id>/<path>` — the layout LM Studio and
-    ///   this store use;
-    /// - `<library>/models--<org>--<name>/snapshots/*/<path>` — the
-    ///   HuggingFace cache's snapshot view.
-    ///
-    /// Each candidate must match on size and then on digest. A file with no
-    /// published digest is never located, so it is never reused.
     public func locate(
         _ file: ModelFile,
         ofRepository id: String,
@@ -670,17 +409,7 @@ public struct ModelStore: Sendable {
         }
     }
 
-    /// Bring `source` into this store at `destination` without spending the
-    /// bytes twice.
-    ///
-    /// A hard link, so the file has one copy on disk and two names: that is
-    /// what "takes no second space" means, and it is why reuse is worth doing
-    /// at all. A link cannot cross a volume, and an external disk holding a
-    /// model library is an ordinary setup, so a cross-device failure falls back
-    /// to a copy rather than refusing the model.
-    ///
-    /// - Returns: `true` when the file was linked, `false` when it had to be
-    ///   copied. A caller that reports disk savings needs to know which.
+    /// Bring `source` into this store at `destination` without spending the bytes twice.
     @discardableResult
     public func adopt(_ source: URL, as destination: ModelFileDestination) throws -> Bool {
         let target = destination.url
@@ -692,8 +421,6 @@ public struct ModelStore: Sendable {
             try fileManager.removeItem(at: target)
         }
 
-        // A hub cache entry is a relative symlink, and linking the link itself
-        // leaves a path that resolves to nothing from its new directory.
         let file = source.resolvingSymlinksInPath()
         do {
             try fileManager.linkItem(at: file, to: target)
@@ -702,25 +429,9 @@ public struct ModelStore: Sendable {
             try fileManager.copyItem(at: file, to: target)
             return false
         }
-        // Any other link failure is news — a permission problem reported as a
-        // copy would hide it.
     }
 
-    // MARK: - Acceptance
-
     /// Accept a file that just arrived, or delete it and say why.
-    ///
-    /// This is the check the 2.x `HubApi` did not do outside offline mode: a
-    /// download was trusted because the server answered 200. A truncated or
-    /// substituted weights file then failed much later, inside MLX, as a shape
-    /// or parse error that named nothing.
-    ///
-    /// - Throws: ``ModelStoreError/unverifiableFile(_:)`` when the hub published
-    ///   no digest — an unverifiable file is refused rather than kept;
-    ///   ``ModelStoreError/digestMismatch(file:algorithm:expected:actual:)``,
-    ///   naming the file and both digests, after deleting the bytes, so the next
-    ///   attempt starts clean rather than resuming onto a corrupt file;
-    ///   ``ModelStoreError/fileMissing(_:)`` when nothing arrived.
     public func acceptDownloaded(
         _ file: ModelFile,
         at destination: ModelFileDestination,
@@ -747,8 +458,6 @@ public struct ModelStore: Sendable {
         }
     }
 
-    // MARK: - Receipt
-
     /// What this store verified for one repository, so a second load does not
     /// re-read gigabytes.
     public struct Receipt: Sendable, Equatable, Codable {
@@ -763,21 +472,14 @@ public struct ModelStore: Sendable {
         }
 
         /// Whether `file` was verified here, and still has the size it had.
-        ///
-        /// The honest limit: this trusts a path it hashed earlier, on the
-        /// evidence that the size is unchanged. Re-hashing 4 GB on every load
-        /// is the freeze a progress bar exists to prevent, and this store
-        /// hashes in full at the two moments bytes change — a download and an
-        /// adoption.
         func covers(_ file: ModelFile) -> Bool {
             guard let digest = file.digest else { return false }
             return verified[file.path] == digest.hex && sizes[file.path] == file.sizeBytes
         }
     }
 
-    /// The receipt store for one repository: CoreKit's own typed document
-    /// store at the location the owner declares, not a hand-rolled
-    /// `JSONEncoder`-to-file pair (AIKit#18 r4500373871).
+    /// The receipt store for one repository: CoreKit's own typed document store at the location the owner declares, not
+    /// a hand-rolled `JSONEncoder`-to-file pair (AIKit#18 r4500373871).
     private func receiptStore(
         forRepository id: String
     ) throws(ModelStoreError) -> OwnedResourceStore<Receipt> {
@@ -790,11 +492,6 @@ public struct ModelStore: Sendable {
     }
 
     /// The receipt stored for a repository, or an empty one.
-    ///
-    /// A receipt that cannot be DECODED answers empty rather than throwing: it
-    /// is evidence of past verification, so losing it costs a re-hash and
-    /// nothing else. A receipt that cannot be PLACED does throw — that is the
-    /// host's wiring, not a stale file.
     public func receipt(forRepository id: String) throws(ModelStoreError) -> Receipt {
         let store = try receiptStore(forRepository: id)
         do {
@@ -815,11 +512,7 @@ public struct ModelStore: Sendable {
         try receiptStore(forRepository: id).save(receipt)
     }
 
-    /// Which of `files` are already on disk, the size they should be, and
-    /// covered by this store's receipt.
-    ///
-    /// One receipt read for the whole list: asking per file re-read the receipt
-    /// from disk once per file.
+    /// Which of `files` are already on disk, the size they should be, and covered by this store's receipt.
     public func heldPaths(
         among files: [ModelFile], ofRepository id: String
     ) throws(ModelStoreError) -> Set<String> {
@@ -835,12 +528,7 @@ public struct ModelStore: Sendable {
         return held
     }
 
-    /// Whether EVERY file is already on disk, the size it should be, and
-    /// covered by this store's receipt.
-    ///
-    /// When this is true the caller may return the directory without reaching
-    /// the network at all — which is what makes a second load free. An empty
-    /// list is never "held": nothing was asked, so nothing is satisfied.
+    /// Whether EVERY file is already on disk, the size it should be, and covered by this store's receipt.
     public func holdsVerified(
         _ files: [ModelFile], ofRepository id: String
     ) throws(ModelStoreError) -> Bool {
@@ -848,23 +536,12 @@ public struct ModelStore: Sendable {
         return try heldPaths(among: files, ofRepository: id).count == files.count
     }
 
-    // MARK: - Private
-
     /// Probe paths that could already hold `file`, cheapest first.
-    ///
-    /// Every component here is a ``PathSegment`` or a ``VirtualPath`` parsed
-    /// from data, so this method names no separator and cannot build a path
-    /// that climbs. A library whose layout the id or the path cannot address at
-    /// all contributes no candidate rather than a half-built URL.
     private func candidates(
         for file: ModelFile, ofRepository id: String
     ) throws(ModelStoreError) -> [URL] {
         var urls: [URL] = [try destination(for: file, ofRepository: id).url]
 
-        // Both come from data, so both are parsed rather than appended. A
-        // repository id or a hub path that is not addressable leaves the
-        // external libraries unprobed — the store's own directory above is
-        // still answered.
         guard let relative = try? VirtualPath(parsing: file.path),
             let folded = try? Self.folded(id),
             let wire = try? VirtualPath(parsing: id),
@@ -878,8 +555,6 @@ public struct ModelStore: Sendable {
 
         for library in externalLibraries {
             if case .sha256(let digest) = file.digest, let blob = try? PathSegment(digest.lowercased()) {
-                // The HuggingFace cache stores each object as blobs/<sha256>,
-                // so this probe is the exact answer before any read.
                 urls.append(VirtualPath(Self.blobs, blob).fileURL(under: library))
             }
             urls.append(wire.appending(relative).fileURL(under: library))
@@ -909,11 +584,6 @@ public struct ModelStore: Sendable {
     private static let snapshots: PathSegment = "snapshots"
 
     /// Byte count of a regular file, following a symlink.
-    ///
-    /// `attributesOfItem` does NOT follow a symlink, and the HuggingFace cache
-    /// is symlinks into `blobs/` — measured: the snapshot entry for a 4 GB
-    /// weights file reports 76 bytes, the length of the link target. Reading
-    /// the resolved path is what makes a cache hit visible at all.
     static func sizeOfFile(at url: URL, using fileManager: FileManager) -> Int64? {
         let resolved = url.resolvingSymlinksInPath()
         guard let attributes = try? fileManager.attributesOfItem(atPath: resolved.path),
@@ -951,15 +621,8 @@ public struct ModelStore: Sendable {
     }
 }
 
-// MARK: - Cross-device detection
-
 extension NSError {
     /// Whether this error is `EXDEV`, "cross-device link".
-    ///
-    /// `FileManager.linkItem` wraps the POSIX error in a Cocoa error rather
-    /// than surfacing it, so the underlying error has to be read. This is the
-    /// one link failure worth a copy: a model library on an external disk is an
-    /// ordinary setup and must still load.
     fileprivate var isCrossDevice: Bool {
         if domain == NSPOSIXErrorDomain, code == Int(EXDEV) { return true }
         guard let underlying = userInfo[NSUnderlyingErrorKey] as? NSError else { return false }

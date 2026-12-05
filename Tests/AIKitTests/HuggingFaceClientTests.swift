@@ -7,13 +7,6 @@ import Testing
 @Suite("HuggingFaceClient")
 struct HuggingFaceClientTests {
 
-    // MARK: - Fixtures
-    //
-    // W24: these payloads are MINTED from `HFModelInfo`, which already owns
-    // the mapping for the two keys that are not property names
-    // (`pipeline_tag`, `library_name`). A hand-written payload stated that
-    // mapping a second time, and only the DTO's copy was ever updated.
-
     private let models = [
         makeFixtureHFModel(),
         makeFixtureHFModel(
@@ -99,8 +92,6 @@ struct HuggingFaceClientTests {
 
     @Test("Download URL format is correct")
     func downloadURLFormat() throws {
-        // Built by `HuggingFaceEndPoint.resolveFile` now, not interpolated —
-        // and no longer force-unwrapped (AIKit#18 r4500469694).
         let client = HuggingFaceClient(networkService: MockNetworkService())
         let url = try client.downloadURL(repoId: "nvidia/nemotron-3-nano-4b", filename: "model.gguf")
 

@@ -5,15 +5,7 @@ import Testing
 @testable import AIKit
 @testable import AIKitMLX
 
-// MARK: - Doubles
-
-/// Stub `MLXModelSession` — the seam that keeps this suite off the real MLX
-/// runtime.
-///
-/// `swift test` does not bundle MLX's metallib, so a suite that reached the
-/// real runtime would crash rather than fail. Everything past the seam
-/// (`MLXContainerSession`) is proved by the iOS `xcodebuild` leg of the gate
-/// and by a device, never here.
+/// Stub `MLXModelSession` — the seam that keeps this suite off the real MLX runtime.
 final class MockMLXModelSession: MLXModelSession, @unchecked Sendable {
     private let lock = NSLock()
     private var _requests: [AIRequest] = []
@@ -97,8 +89,6 @@ final class MockMLXSessionLoader: @unchecked Sendable {
     }
 }
 
-// MARK: - Fixtures
-
 private let gemmaID = "mlx-community/gemma-4-4b-it-4bit"
 
 private func makeModel(
@@ -155,8 +145,6 @@ private func makeRequest(
     )
 }
 
-// MARK: - T-AIL-14 / T-AIL-15
-
 @Suite("MLXInProcessProvider")
 struct MLXInProcessProviderTests {
 
@@ -184,8 +172,6 @@ struct MLXInProcessProviderTests {
 
         #expect(deltas == ["Hel", "lo"])
         #expect(sawCompletion, "the stream must mark its own end")
-        // The request reached the session unchanged — the provider routes, it
-        // does not rewrite what the caller asked.
         #expect(loader.session.requests.count == 1)
         #expect(loader.session.requests.first?.messages.first?.content == "Hi")
         #expect(loader.callCount == 1)
@@ -208,8 +194,6 @@ struct MLXInProcessProviderTests {
             #expect(
                 error == .insufficientRAM(model: gemmaID, required: 12.0, available: 4.0)
             )
-            // "Naming the limit" means both numbers are in the message, not
-            // just that a typed case was thrown.
             let message = error.errorDescription ?? ""
             #expect(message.contains("12.0"))
             #expect(message.contains("4.0"))
@@ -218,8 +202,6 @@ struct MLXInProcessProviderTests {
 
         #expect(loader.callCount == 0, "a refused model must never be loaded")
     }
-
-    // MARK: - Status
 
     @Test("status is unavailable before anything is asked of an oversized model")
     func statusUnavailableUpFront() async {
@@ -260,8 +242,6 @@ struct MLXInProcessProviderTests {
         #expect(await provider.isLoaded == false)
     }
 
-    // MARK: - Identity and provenance
-
     @Test("completeDrainsTheStreamAndNamesWhoAnswered")
     func completeNamesWhoAnswered() async throws {
         let loader = MockMLXSessionLoader(
@@ -276,7 +256,6 @@ struct MLXInProcessProviderTests {
         let response = try await provider.complete(request: makeRequest())
 
         #expect(response.content == "on-device")
-        // BR-AIL-06: every response names the provider and the model.
         #expect(response.providerID == "mlx/\(gemmaID)")
         #expect(response.model == gemmaID)
         #expect(response.latencyMs >= 0)
@@ -307,8 +286,6 @@ struct MLXInProcessProviderTests {
         #expect(provider.id == "mlx/fallback")
         #expect(provider.displayName == "Fallback")
     }
-
-    // MARK: - Load and unload
 
     @Test("the session is loaded once and reused across requests")
     func sessionLoadedOnceAndReused() async throws {
@@ -368,9 +345,6 @@ struct MLXInProcessProviderTests {
             loadSession: loader.load
         )
 
-        // An unmeasured model on a nearly full device still loads: "unmeasured"
-        // is not "needs nothing", but refusing it would block every model that
-        // has not been through a catalog.
         _ = try await provider.complete(request: makeRequest())
         #expect(loader.callCount == 1)
         #expect(await provider.status == .ready)
@@ -406,8 +380,6 @@ struct MLXInProcessProviderTests {
         }
     }
 }
-
-// MARK: - Request to MLX chat turns
 
 @Suite("MLXContainerSession.turns")
 struct MLXContainerSessionTurnsTests {
@@ -447,9 +419,6 @@ struct MLXContainerSessionTurnsTests {
 
     @Test("no persona is invented when the caller supplies none")
     func noInventedPersona() {
-        // BR-AIL-03: AIKit stays free of shikki vocabulary. The client injected
-        // a hardcoded "You are Shikki…" turn here; a kit must not name its
-        // consumer's product.
         let turns = MLXContainerSession.turns(for: makeRequest(content: "hi"))
 
         #expect(turns.map(\.role) == [.user])
@@ -464,8 +433,6 @@ struct MLXContainerSessionTurnsTests {
         #expect(turns.map(\.role) == [.user])
     }
 }
-
-// MARK: - DeviceCapability
 
 @Suite("DeviceCapability")
 struct DeviceCapabilityTests {
@@ -482,8 +449,6 @@ struct DeviceCapabilityTests {
     func currentDetectsMac() {
         let capability = DeviceCapability.current()
         #if os(macOS)
-            // Read from the table rather than listed here (W25): a new Mac
-            // class must not make this fail on the machine that has it.
             let macClasses = Set(
                 DeviceCapability.deviceTable
                     .filter { $0.platform == .macOS }
@@ -535,7 +500,6 @@ struct DeviceCapabilityTests {
     @Test("estimatedTokPerSec falls back to the floor for an unmeasured class")
     func estimatedTokPerSecFallsBackToFloor() {
         let capability = makeDevice(deviceClass: .iPhoneA15)
-        // iPhoneA15 is absent from the fixture's map.
         #expect(
             capability.estimatedTokPerSec(makeModel())
                 == DeviceCapability.estimatedTokPerSecFloor
@@ -543,11 +507,8 @@ struct DeviceCapabilityTests {
     }
 }
 
-// MARK: - The folded descriptor fields
-
-/// These cover `ModelDescriptor`'s new device fields, which W7 folded in from
-/// shikki-client's `CatalogEntry`. They live in this wave's suite because this
-/// is the wave that added the fields.
+/// These cover `ModelDescriptor`'s new device fields, which W7 folded in from shikki-client's `CatalogEntry`. They live
+/// in this wave's suite because this is the wave that added the fields.
 @Suite("ModelDescriptor device fields")
 struct ModelDescriptorDeviceFieldsTests {
 
@@ -564,9 +525,6 @@ struct ModelDescriptorDeviceFieldsTests {
 
     @Test("a descriptor stored before the device fields existed still decodes")
     func decodesPreW7Payload() throws {
-        // LocalModelStore writes descriptors to disk. A registry written before
-        // W7 has neither key, and the synthesized decoder would have thrown
-        // keyNotFound on `estimatedTokPerSec` for every row in it.
         let stored = """
             {
               "id": { "provider": "huggingface", "modelId": "\(gemmaID)" },

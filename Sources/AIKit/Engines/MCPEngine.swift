@@ -34,18 +34,6 @@ final class MCPEngine: RuntimeEngine, @unchecked Sendable {
     // MARK: - MCP Tool Discovery
 
     /// The configured server, validated.
-    ///
-    /// Throwing on purpose. What this replaces defaulted a missing scheme to
-    /// `http` and a missing host to `127.0.0.1`, so a misconfigured MCP server
-    /// address sent its call to the local machine instead of reporting the
-    /// mistake (AIKit#18, panel finding on `MCPEngine.swift:37-41`).
-    ///
-    /// NOT an ``AIServerAddress``: an MCP server is addressed WITH its mount
-    /// path (`http://127.0.0.1:9999/mcp`), and `/tools/list` hangs off that
-    /// mount. BR-AIL-18 governs the four AI wire families, whose routes are
-    /// absolute and whose addresses are therefore roots; folding MCP into that
-    /// rule would reject every real MCP URL. The mount travels as the
-    /// endpoint's `apiPath`, which is what that `EndPoint` member is for.
     private func server() throws(AIKitError) -> MCPServerLocation {
         try MCPServerLocation(validating: baseURL)
     }
@@ -160,14 +148,7 @@ struct MCPCallToolRequest: Codable, Sendable, Equatable {
     let arguments: [String: String]
 }
 
-// MARK: - MCPServerLocation
-
-/// Where an MCP server is mounted: scheme, host, port, and the mount path its
-/// tool routes hang off.
-///
-/// Validated once, with nothing defaulted — the point of the type. A missing
-/// scheme or host is an error naming the value, rather than a quiet rewrite to
-/// `http://127.0.0.1`.
+/// Where an MCP server is mounted: scheme, host, port, and the mount path its tool routes hang off.
 struct MCPServerLocation: Sendable, Equatable {
     let scheme: String
     let host: String
@@ -209,11 +190,8 @@ struct MCPServerLocation: Sendable, Equatable {
     }
 }
 
-// MARK: - MCPEndPoint
-
-/// Every call this engine makes to an MCP server, one case each — the same
-/// shape as NetKit's `UmamiEndPoint`: the server travels with the case, so the
-/// endpoint holds no state.
+/// Every call this engine makes to an MCP server, one case each — the same shape as NetKit's `UmamiEndPoint`: the
+/// server travels with the case, so the endpoint holds no state.
 enum MCPEndPoint: EndPoint {
     /// `GET /tools/list` — discover the tools a server exposes.
     case toolsList(server: MCPServerLocation)
@@ -253,8 +231,6 @@ enum MCPEndPoint: EndPoint {
     var queryParams: [String: Any]? { nil }
 
     var body: [String: Any]? {
-        // Safety: `bodyObject()` only fails when the DTO cannot encode, and a
-        // name plus string arguments always can; engines call it directly.
         (try? bodyObject())
     }
 

@@ -1,42 +1,9 @@
-// MARK: - Platform gate
-//
-// W1 of spec `ai-layer-aikit-core-2026-10-31` (BR-AIL-02). This config type
-// describes a `kind = "cli-subprocess"` provider, and that provider only
-// exists where ShellKit does (macOS). Gating the config with its provider
-// keeps the feature family whole: iOS never offers a config for a backend it
-// cannot run. The file imports no ShellKit symbol itself — the gate is about
-// the feature, not the dependency.
 #if canImport(ShellKit)
 
     import Foundation
 
-    // MARK: - CLISubprocessProviderConfig
-
     /// Parsed configuration for a `kind = "cli-subprocess"` provider entry.
-    ///
-    /// Wire shape (TOML / JSON dictionary) — parsed via ``init(dictionary:)``:
-    ///
-    /// ```toml
-    /// [providers.claude-code]
-    /// kind          = "cli-subprocess"
-    /// binary        = "claude"
-    /// args_template = ["-p", "--model", "{model}", "{prompt}"]
-    /// default_model = "sonnet"
-    /// model_aliases = { sonnet = "<sonnet-canonical>", opus = "<opus-canonical>" }
-    /// env           = { CLAUDE_HOME = "/tmp/claude" }   # optional
-    /// cwd           = "/workspace"                       # optional
-    /// ```
-    ///
-    /// `<sonnet-canonical>` / `<opus-canonical>` resolve via
-    /// ``ProviderModelCatalog/default`` — do NOT paste a `claude-*` literal
-    /// into this doc block.
-    ///
-    /// The parser only accepts `kind = "cli-subprocess"`; any other kind is a
-    /// typed error so operators don't silently get a subprocess adapter when
-    /// they wrote an HTTP one.
     struct CLISubprocessProviderConfig: Sendable, Equatable {
-
-        // MARK: - ConfigError
 
         enum ConfigError: Error, Sendable, Equatable {
             /// The `kind` key was present but did not equal `cli-subprocess`.
@@ -47,19 +14,8 @@
             case invalidField(String)
         }
 
-        // MARK: - Constants
-
         /// The single accepted value for the `kind` field.
-        ///
-        /// DERIVED from ``AIProviderFamily/cliSubprocess``, not spelled again.
-        /// Two `kind` parsers used to exist with no knowledge of each other —
-        /// `AIProviderFamily.init(kind:)` and the literal comparison in this
-        /// file — so the vocabularies could drift and a row accepted by one was
-        /// rejected by the other (AIKit#18, panel finding on
-        /// `AIWireStandard.swift:66` and `ProviderConfig+CLISubprocess.swift:51,106`).
         static let kindLiteral: String = AIProviderFamily.cliSubprocess.rawValue
-
-        // MARK: - Stored properties
 
         /// The CLI binary to spawn (e.g. `claude`, `codex`, `aider`).
         /// Looked up via `/usr/bin/env` by the shell executor.
@@ -82,8 +38,6 @@
         /// Working directory for the subprocess; `nil` inherits the caller's.
         let cwd: String?
 
-        // MARK: - Init (explicit)
-
         init(
             binary: String,
             argsTemplate: [String],
@@ -100,20 +54,8 @@
             self.cwd = cwd
         }
 
-        // MARK: - Init (dictionary — TOML/JSON shape)
-
         /// Parse a TOML-shaped dictionary (as produced by TOMLKit / JSONSerialization).
-        ///
-        /// - Throws:
-        ///   - ``ConfigError/wrongKind(_:)`` if `kind` is present and is not `cli-subprocess`.
-        ///   - ``ConfigError/missingField(_:)`` for missing `binary` / `default_model`
-        ///     (or an empty `binary`).
-        ///   - ``ConfigError/invalidField(_:)`` for shape mismatches.
         init(dictionary: [String: Any]) throws {
-            // kind: optional, but if present it is read through the ONE
-            // vocabulary and must resolve to this family. A row saying
-            // `openai-compatible` is refused here by the same parser that
-            // accepts it for an HTTP entry, so the two answers agree.
             if let kind = dictionary["kind"] as? String,
                 AIProviderFamily(kind: kind) != .cliSubprocess {
                 throw ConfigError.wrongKind(kind)
@@ -143,18 +85,7 @@
             )
         }
 
-        // MARK: - Init (from a typed settings row)
-
         /// Builds a config from the typed options of a `[[providers]]` row.
-        ///
-        /// This is the direction W22 established: the SETTINGS row
-        /// (``AICLISubprocessOptions``) is read by `AIProviderEntry`'s decoder,
-        /// and this type is built from it rather than parsing the same keys out
-        /// of an untyped dictionary a second time.
-        ///
-        /// - Parameters:
-        ///   - options: the row's CLI fields.
-        ///   - defaultModel: the row's `model`, which is this config's default.
         init(options: AICLISubprocessOptions, defaultModel: String) {
             self.init(
                 binary: options.binary,
@@ -186,4 +117,4 @@
         }
     }
 
-#endif  // canImport(ShellKit)
+#endif

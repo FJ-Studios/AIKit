@@ -4,36 +4,6 @@ import Testing
 
 @testable import AIKit
 
-// MARK: - LMStudioProviderTests
-//
-// LM Studio owns no wire format: it renders a prompt into an `AIRequest`,
-// `HTTPAIProvider` with the `openai-chat` codec sends it, and what comes back
-// is translated into `LMStudioError` so a chain's fallback rule keeps reading
-// the cases it always read. What is LM Studio-specific and stays here is the
-// `AgentProviding` face and the model-MANAGEMENT calls, which live on LM
-// Studio's native API and have no OpenAI equivalent.
-//
-// These tests exercise the real path — stub transport, real endpoint, real
-// codec, real provider (BR-AIL-12: no test reaches a server).
-//
-// The error mapping is now read from CASES, not from message prefixes. That
-// was a real defect: `mapped(aiKitError:)` decided `.emptyContent` with
-// `message.hasPrefix(AIWireStandard.emptyReplyPrefix(…))`, so one wire event
-// got two verdicts depending on how its sentence had been composed
-// (AIKit#18, panel finding on `LMStudioProvider.swift:150`).
-
-// MARK: - Fixtures
-
-// W24: these two fixtures were `[String: Any]` dictionaries — a second,
-// untyped statement of a shape `ChatCompletionResponseDTO` and
-// `FixtureWireError` already own. A key renamed on the DTO left the dictionary
-// carrying the old one, and the test went on passing (AIKit#18 r4500530906:
-// *"It's normal it doesn't use typed model with mock data for this?"*).
-//
-// They throw rather than returning `Data()` on failure: a swallowed encoding
-// error would hand the provider an EMPTY body, which it would report as an
-// undecodable reply — a failure that looks like the thing under test.
-
 /// A 200 chat completion, the shape LM Studio answers with.
 private func makeChatCompletionJSON(content: String) throws -> Data {
     Data(
@@ -69,12 +39,8 @@ private func makeSUT(
     return (provider, network)
 }
 
-// MARK: - LMStudioProvider
-
 @Suite("LMStudioProvider — one wire path, its own error vocabulary")
 struct LMStudioProviderTests {
-
-    // MARK: - The request on the wire
 
     @Test("sends an OpenAI-compatible chat completion to /v1/chat/completions")
     func sendsAnOpenAICompatibleRequest() async throws {
@@ -93,8 +59,6 @@ struct LMStudioProviderTests {
         #expect(body["model"] as? String == "qwen-2.5-coder")
         #expect(body["stream"] as? Bool == false)
         #expect(body["temperature"] as? Double == 0.7)
-        // -1 is LM Studio's "answer until the context is full", which is what
-        // this provider has always sent.
         #expect(body["max_tokens"] as? Int == -1)
 
         let messages = body["messages"] as? [[String: String]]
@@ -105,17 +69,6 @@ struct LMStudioProviderTests {
 
     @Test("the caller's timeout rides on the request, capped by the provider's own")
     func theRequestCarriesTheCallersTimeout() throws {
-        // NetKit's request builder leaves `timeoutInterval` at URLRequest's
-        // 60-second default, which would make a cold local model read as a dead
-        // one. The deadline the provider asks its transport factory for is the
-        // override — this asserts the number that is actually used, not that an
-        // override merely exists.
-        //
-        // Read from the FACTORY since W27: the transport is a required
-        // `@Sendable (TimeInterval) -> any AIHTTPTransport` rather than
-        // `(any AIHTTPTransport)? = nil`, so there is no production transport
-        // built inside this type to inspect — and that is the point
-        // (AIKit#18 r4500408737). The deadline arithmetic is unchanged.
         let deadlines = DeadlineLog()
         let provider = try LMStudioProvider(
             baseURL: fixtureServerRoot,
@@ -131,9 +84,6 @@ struct LMStudioProviderTests {
             "a caller's 120s is honoured; its 900s is capped at the entry's 300s"
         )
 
-        // And the production factory is what puts that number on the request.
-        // ONE factory, on AIKitAssembly, which is what six `?? nil` defaults
-        // were replaced by.
         let entry = try AIProviderEntry(
             id: "lmstudio",
             family: .openAIChat,
@@ -169,8 +119,6 @@ struct LMStudioProviderTests {
         #expect(provider.provider(timeout: 30).network as? MockHTTPTransport === network)
     }
 
-    // MARK: - The answer
-
     @Test("parses an OpenAI-format chat completion")
     func parsesTheAnswer() async throws {
         let (provider, _) = try makeSUT(
@@ -202,7 +150,6 @@ struct LMStudioProviderTests {
             transport: MockHTTPTransport.factory()
         )
         #expect(provider.mapped(AIKitError.emptyReply(target: target)) == .emptyContent)
-        // And the verdict does not depend on what the sentence happens to say.
         #expect(!FallbackProviderChain.isFallbackEligible(LMStudioProvider.LMStudioError.emptyContent))
     }
 
@@ -231,8 +178,6 @@ struct LMStudioProviderTests {
             #expect(!FallbackProviderChain.isFallbackEligible(error))
         }
     }
-
-    // MARK: - BR-AIL-10 — a 200 can carry an error
 
     @Test("a 200 with an error body surfaces the server's text")
     func errorBodyOn200SurfacesServerText() async throws {
@@ -277,8 +222,6 @@ struct LMStudioProviderTests {
         }
     }
 
-    // MARK: - Status codes and transport
-
     @Test("429 is rateLimited, and rate limiting falls back")
     func rateLimitedOn429() async throws {
         let (provider, _) = try makeSUT(answering: Data(fixtureEmptyJSONObject.utf8), statusCode: 429)
@@ -305,12 +248,7 @@ struct LMStudioProviderTests {
                 return
             }
             #expect(code == 500)
-            // BR-AIL-19: a non-2xx keeps the server's own text now. NetKit's
-            // `sendRequest` discarded it, so this used to be the status alone.
             #expect(message.contains("model crashed"))
-            // A 5xx IS fallback-eligible at the AIKit level: the server broke,
-            // which is a fact about that server. `LMStudioError.httpError` is
-            // the chain's own older vocabulary and keeps its own verdict.
             #expect(!FallbackProviderChain.isFallbackEligible(error))
         }
     }
@@ -330,8 +268,6 @@ struct LMStudioProviderTests {
 
     @Test("a refused connection is connectionRefused and falls back")
     func refusedConnectionFallsBack() async throws {
-        // NetKit wraps a transport failure in `.unknown`; the mapping unwraps
-        // it, because the `URLError` inside is what decides the fallback.
         let (provider, _) = try makeSUT(failingWith: NetworkError.unknown(URLError(.cannotConnectToHost)))
 
         do {
@@ -349,9 +285,6 @@ struct LMStudioProviderTests {
 
     @Test("a bare URLError is read the same way as a wrapped one")
     func aBareURLErrorIsReadTheSameWay() async throws {
-        // The production transport throws `URLError` directly — it does not go
-        // through NetKit's `sendRequest` — so this is the shape that actually
-        // arrives now.
         let (provider, _) = try makeSUT(failingWith: URLError(.cannotConnectToHost))
 
         do {
@@ -396,14 +329,6 @@ struct LMStudioProviderTests {
 
     @Test("a misconfigured address is a settings error, never a connection failure")
     func aBadAddressIsNotAConnectionFailure() throws {
-        // Falling back here would hide a misconfigured entry behind a working
-        // provider, and the operator would keep an address that never works.
-        //
-        // W22 moved WHERE this is caught: the init is throwing and
-        // non-optional, so a `base_url` carrying `/v1` is refused when the
-        // provider is BUILT. Before, a provider was handed out and the refusal
-        // waited for the first `run`. Either way nothing is sent — and the
-        // mapping below proves the verdict did not change with the timing.
         #expect(throws: AIKitError.self) {
             try makeSUT(baseURL: "\(fixtureServerRoot)/v1")
         }
@@ -420,14 +345,8 @@ struct LMStudioProviderTests {
         #expect(!FallbackProviderChain.isFallbackEligible(error))
     }
 
-    // MARK: - Configuration
-
     @Test("the configuration it was given is the configuration it reports")
     func explicitConfigurationWins() throws {
-        // Once "an explicit configuration wins over the environment"; since
-        // W22 there is no environment to win over — `LMSTUDIO_URL` and
-        // `LMSTUDIO_MODEL` are gone from Sources (BR-AIL-20) and the init is
-        // non-optional, so what settings said is all there is.
         let provider = try LMStudioProvider(
             baseURL: "http://custom:9999",
             model: "custom-model",
@@ -448,8 +367,6 @@ struct LMStudioProviderTests {
         #expect(http.entry.address?.description == fixtureServerRoot)
         #expect(http.entry.family == .openAIChat)
         #expect(http.credential == nil)
-        // Derived from the codec: chat completions carries tools, so the
-        // provider may claim `.toolUse`. It cannot claim what the codec drops.
         #expect(http.capabilities.contains(.textGeneration))
     }
 
@@ -466,11 +383,6 @@ struct LMStudioProviderTests {
 
     @Test("a bad address is refused when the provider is built, not at the first request")
     func aBadAddressIsRefusedAtConstruction() {
-        // W22, BR-AIL-18: the throwing init IS the validation point. The
-        // previous shape took `baseURL: String?`, fell back to
-        // `LMSTUDIO_URL` and then to `http://127.0.0.1:1234`, and only noticed
-        // a bad value when `run` built its entry — by which time a caller had
-        // already been handed a provider.
         #expect(throws: AIKitError.self) {
             try LMStudioProvider(
                 baseURL: "https://proxy.corp/openai/v1",
@@ -481,15 +393,10 @@ struct LMStudioProviderTests {
     }
 }
 
-// MARK: - Model management
-
 @Suite("LMStudioProvider — the model calls that are LM Studio's own")
 struct LMStudioModelManagementTests {
 
-    /// `GET /v1/models` lists only what is LOADED; LM Studio's native
-    /// `/api/v1/models` lists everything on the host. That is the half of this
-    /// server with no OpenAI equivalent, and the reason this type still exists
-    /// after the wire moved out (AIKit#18 r4493310420).
+    /// `GET /v1/models` lists only what is LOADED; LM Studio's native `/api/v1/models` lists everything on the host.
     @Test("hostedModels reads LM Studio's native models route")
     func hostedModelsReadsTheNativeRoute() async throws {
         let network = MockHTTPTransport()
@@ -568,14 +475,11 @@ struct LMStudioModelManagementTests {
     }
 }
 
-// MARK: - A 200 can still be a refusal
-
 @Suite("HTTPAIProvider — a 200 reply can still be a refusal")
 struct HTTPAIProviderErrorSurfacingTests {
 
-    /// T-AIL-07. A 2xx carrying an error body is not a decode failure, it is
-    /// the server talking, and its words must reach the thrown error
-    /// (BR-AIL-10).
+    /// T-AIL-07. A 2xx carrying an error body is not a decode failure, it is the server talking, and its words must
+    /// reach the thrown error (BR-AIL-10).
     @Test("errorBodyOn200 puts the server's text in the thrown error")
     func errorBodyOn200() async throws {
         let network = MockHTTPTransport()
@@ -624,9 +528,6 @@ struct HTTPAIProviderErrorSurfacingTests {
 
     @Test("an empty reply is a case LMStudioProvider maps without reading a sentence")
     func emptyReplyIsSharedByCase() async throws {
-        // Generator and matcher agree on a CASE. This used to be two copies of
-        // a sentence kept equal by a shared constant, which worked only as long
-        // as nothing else composed a message that happened to match it.
         let network = MockHTTPTransport()
         network.body = Data(try mintEmptyReply(family: .openAIChat).utf8)
         let provider = try HTTPAIProvider(

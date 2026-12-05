@@ -7,18 +7,7 @@ import Testing
 
 @testable import AIKit
 
-// MARK: - Fixtures shared by the suites below
-
 /// One entry of `/api/models/<id>/tree/<revision>`, as an ENCODER.
-///
-/// `HFTreeEntry` is `Decodable` only — AIKit reads this route and never writes
-/// it — so a test that needs a tree reply has to mint one from somewhere.
-/// This is that somewhere, and it is the shape, not a string: W24's rule is
-/// that a payload a decoder reads is minted from a typed model, and
-/// `ModelDownloadPlanTests.theTreeFixtureIsReadByTheRealDecoder` is what keeps
-/// this mirror honest — it mints a tree here and asserts the PRODUCTION
-/// decoder (`HuggingFaceClient.files`) reads back the sizes and digests this
-/// wrote (BR-EC-02: one agreement, asserted, not two models assumed equal).
 struct FixtureHubTreeEntry: Encodable, Sendable {
 
     /// The `lfs` object the hub publishes for a large file. Its `oid` is the
@@ -64,16 +53,7 @@ struct FixtureHubTreeEntry: Encodable, Sendable {
     }
 }
 
-/// The Hugging Face routes `DefaultModelRegistry.download` calls, answered from
-/// memory.
-///
-/// `MockNetworkService` carries ONE `resultData` for every request, and this
-/// path needs two different replies — the model row, then the file tree — so a
-/// stub that routes on the endpoint's own `path` is the only honest way to
-/// serve it. It records every path it was asked for, which is how the suites
-/// assert the ORDER: the tree is read before anything is transferred.
-///
-/// It reaches no server (BR-AIL-12).
+/// The Hugging Face routes `DefaultModelRegistry.download` calls, answered from memory.
 final class HubStub: NetworkProtocol, @unchecked Sendable {
 
     private let lock = NSLock()
@@ -130,14 +110,7 @@ final class ProgressLog: @unchecked Sendable {
     }
 }
 
-/// A transfer that moves no bytes over a network, and remembers exactly what it
-/// was asked to do.
-///
-/// The seam is ``ModelDownloader/Transport``, which W33 introduced for this:
-/// the resume DECISION above it — read a stored token, pass it on, keep a fresh
-/// one, start over once when a stored one is rejected, forget it on success —
-/// is the shipped logic, and a transport that fails on command is how it is
-/// proved without a server.
+/// A transfer that moves no bytes over a network, and remembers exactly what it was asked to do.
 final class StubTransport: @unchecked Sendable {
 
     /// One recorded transfer.
@@ -206,21 +179,10 @@ final class StubTransport: @unchecked Sendable {
     }
 }
 
-// MARK: - T-AIL-60 — space and network, decided before anything starts
-
-/// W33 of spec ai-layer-aikit-core-2026-10-31, BR-AIL-23. Operator,
-/// 2026-11-12: *"did we manage the fact to check the size of the model and the
-/// free space available on the device … especially if you are on mobile device
-/// not on wifi"*.
-///
-/// Every plan below is built by the PRODUCTION ``ModelDownloadPlanner`` with
-/// its probes injected — the arithmetic, the ordering and the refusals are the
-/// shipped ones, and only the two measurements a test cannot make on a real
-/// volume and a real radio are stated.
+/// W33 of spec ai-layer-aikit-core-2026-10-31, BR-AIL-23. Operator, 2026-11-12: *"did we manage the fact to check the
+/// size of the model and the free space available on the device … especially if you are on mobile device not on wifi"*.
 @Suite("ModelDownloadPlan — space and network")
 struct ModelDownloadPlanSpaceAndNetworkTests {
-
-    // MARK: - Fixtures
 
     private static let gigabyte: Int64 = 1024 * 1024 * 1024
 
@@ -241,12 +203,9 @@ struct ModelDownloadPlanSpaceAndNetworkTests {
         ModelFile(path: path, sizeBytes: bytes, digest: .sha256(String(repeating: "a", count: 64)))
     }
 
-    /// Any directory: the stated probe ignores it. Not a literal path — the
-    /// value is irrelevant to these suites and inventing one would read as if
-    /// it were not.
+    /// Any directory: the stated probe ignores it. Not a literal path — the value is irrelevant to these suites and
+    /// inventing one would read as if it were not.
     private var anyDirectory: URL { URL(fileURLWithPath: NSTemporaryDirectory()) }
-
-    // MARK: - Space
 
     @Test("a download that does not fit is refused, naming both figures")
     func insufficientSpaceIsRefusedWithTheFigures() async throws {
@@ -272,8 +231,6 @@ struct ModelDownloadPlanSpaceAndNetworkTests {
                     neededBytes: needed,
                     freeBytes: 2 * Self.gigabyte
                 ))
-        // The two numbers are in the sentence an operator reads, formatted,
-        // which is what makes this error usable by a UI without parsing prose.
         let sentence = try #require(error.errorDescription)
         #expect(sentence.contains("4.50 GB"))
         #expect(sentence.contains("2.00 GB"))
@@ -284,14 +241,12 @@ struct ModelDownloadPlanSpaceAndNetworkTests {
         let model = weights(Self.gigabyte)
         let margin = ModelDownloadSettings.defaultFreeSpaceMarginBytes
 
-        // Exactly the model's own size free: it would fit and leave nothing.
         let tight = await planner(free: Self.gigabyte)
             .plan(repository: "a/b", files: [model], into: anyDirectory)
         #expect(tight.bytesNeeded == Self.gigabyte + margin)
         #expect(tight.fits == false)
         #expect(tight.decision == .refuse(.insufficientSpace(needed: tight.bytesNeeded, free: Self.gigabyte)))
 
-        // The model plus the margin, to the byte.
         let exact = await planner(free: Self.gigabyte + margin)
             .plan(repository: "a/b", files: [model], into: anyDirectory)
         #expect(exact.fits == true)
@@ -324,9 +279,6 @@ struct ModelDownloadPlanSpaceAndNetworkTests {
                 into: anyDirectory
             )
 
-        // The 4 GB file is held, so it is neither fetched nor charged for, and
-        // what is left fits in a gigabyte with the margin. Counting it would
-        // have refused a download of 2 KB.
         #expect(plan.bytesToFetch == 2048)
         #expect(plan.pending.map(\.path) == ["config.json"])
         #expect(plan.held == ["model.safetensors"])
@@ -364,16 +316,10 @@ struct ModelDownloadPlanSpaceAndNetworkTests {
     func anUnreadableVolumeProceeds() async throws {
         let plan = await planner(free: nil)
             .plan(repository: "a/b", files: [weights(4 * Self.gigabyte)], into: anyDirectory)
-        // `nil` is not `false`: the plan records that nothing was measured, so
-        // an interface says "free space unknown" rather than inventing a
-        // number, and the download is not refused for a measurement AIKit
-        // could not take.
         #expect(plan.bytesFree == nil)
         #expect(plan.fits == nil)
         #expect(plan.decision == .proceed)
     }
-
-    // MARK: - Network
 
     @Test("a metered path needs consent, and names what to answer")
     func anExpensivePathNeedsConsent() async throws {
@@ -417,9 +363,7 @@ struct ModelDownloadPlanSpaceAndNetworkTests {
         let plan = await planner(free: 100 * Self.gigabyte, network: .expensive)
             .plan(repository: "a/b", files: [weights(Self.gigabyte)], into: anyDirectory)
 
-        // The answer authorises this download…
         try plan.authorize(consent: .allowExpensiveNetwork)
-        // …and nothing about the plan changed, so the next one asks again.
         #expect(plan.decision == .needsConsent(.expensiveNetwork))
         #expect(!plan.expensiveNetworkAllowed)
         #expect(throws: AIKitError.self) { try plan.authorize() }
@@ -430,10 +374,7 @@ struct ModelDownloadPlanSpaceAndNetworkTests {
         let plan = await planner(free: 1024, network: .expensive)
             .plan(repository: "a/b", files: [weights(4 * Self.gigabyte)], into: anyDirectory)
 
-        // A download that cannot fit must not first ask the operator whether to
-        // spend cellular data on it.
         #expect(plan.decision == .refuse(.insufficientSpace(needed: plan.bytesNeeded, free: 1024)))
-        // …and a consent does not buy its way past a full volume.
         #expect(throws: AIKitError.self) { try plan.authorize(consent: .allowExpensiveNetwork) }
     }
 
@@ -442,11 +383,6 @@ struct ModelDownloadPlanSpaceAndNetworkTests {
         let plan = await planner(free: 100 * Self.gigabyte, network: .unknown)
             .plan(repository: "a/b", files: [weights(Self.gigabyte)], into: anyDirectory)
 
-        // BR-AIL-23's "it reports unknown and the decision falls to the
-        // setting", as read in ModelDownloadPlan.decision: nothing was observed
-        // to be metered, and refusing every download on a host whose path
-        // cannot be classified would stop CI and every server for a protection
-        // aimed at a phone.
         #expect(plan.network == .unknown)
         #expect(plan.decision == .proceed)
         try plan.authorize()
@@ -457,8 +393,6 @@ struct ModelDownloadPlanSpaceAndNetworkTests {
         #expect(ModelDownloadNetwork.observed(isExpensive: false, isConstrained: false) == .unrestricted)
         #expect(ModelDownloadNetwork.observed(isExpensive: true, isConstrained: false) == .expensive)
         #expect(ModelDownloadNetwork.observed(isExpensive: false, isConstrained: true) == .constrained)
-        // Both flags set is one consent question, and the metered one is the
-        // one with a bill attached.
         #expect(ModelDownloadNetwork.observed(isExpensive: true, isConstrained: true) == .expensive)
 
         #expect(ModelDownloadNetwork.unrestricted.consentReason == nil)
@@ -471,9 +405,6 @@ struct ModelDownloadPlanSpaceAndNetworkTests {
 
     @Test("a download refusal is not a reason to ask another provider")
     func aRefusalIsNotFallbackEligible() {
-        // A fallback list exists for a provider that cannot answer. Neither a
-        // full volume nor a missing consent is that, and retrying elsewhere
-        // would bury the one thing the operator has to act on.
         #expect(
             !FallbackEligibility.allows(
                 AIKitError.insufficientSpace(model: "a/b", neededBytes: 2, freeBytes: 1)))
@@ -501,14 +432,7 @@ struct ModelDownloadPlanSpaceAndNetworkTests {
     }
 }
 
-// MARK: - The shipped probes (BR-EC-02)
-
 /// The two measurements a planner makes for real.
-///
-/// A suite that only ever injected its probes would prove the arithmetic and
-/// leave the measurement unexercised — and the measurement is where a wrong
-/// resource key or a hanging monitor lives. These run the default
-/// implementations.
 @Suite("ModelDownloadPlan — the real probes")
 struct ModelDownloadProbeTests {
 
@@ -531,10 +455,6 @@ struct ModelDownloadProbeTests {
         let root = try scratch.makeScratchDir(scope: "download-plan-probe-missing")
         defer { try? scratch.removeScratchDir(root) }
 
-        // A model's directory is created by the WRITE, not by resolution
-        // (CoreKit BR-RP-01), so the planner is routinely handed a path that
-        // does not exist. `resourceValues` throws on one, and the answer is the
-        // nearest existing ancestor — the same volume by construction.
         let unwritten = root
             .appendingPathComponent("not-yet")
             .appendingPathComponent("either")
@@ -547,9 +467,6 @@ struct ModelDownloadProbeTests {
 
     @Test("the ancestor walk terminates on a path with no existing component")
     func theAncestorWalkTerminates() {
-        // The loop is bounded by the component count rather than by waiting for
-        // one spelling of the filesystem root, which is not the same string on
-        // every platform. This asserts it returns rather than spins.
         let nowhere = URL(fileURLWithPath: "/aikit-no-such-root-\(UUID().uuidString)/a/b/c")
         let resolved = ModelDownloadPlanner.nearestExistingAncestor(of: nowhere)
         #expect(FileManager.default.fileExists(atPath: resolved.path))
@@ -557,34 +474,24 @@ struct ModelDownloadProbeTests {
 
     @Test("the network probe classifies this machine's path, bounded")
     func theNetworkProbeAnswers() async {
-        // What is asserted is that the shipped probe RETURNS, with one of the
-        // four cases, inside its bound — not which case, because that depends
-        // on the machine running the suite. A probe that hung would hang every
-        // download that was only trying to be careful, and this is the test
-        // that fails instead.
         let observed = await ModelDownloadPlanner.observedNetwork(timeout: .seconds(5))
         #expect(ModelDownloadNetwork.allCases.contains(observed))
     }
 
     @Test("a probe whose monitor never reports answers unknown rather than hanging")
     func theNetworkProbeIsBounded() async {
-        // The deadline, exercised: a timeout no monitor can beat must produce
-        // `.unknown`, which proceeds.
         let observed = await ModelDownloadPlanner.observedNetwork(timeout: .nanoseconds(1))
         #expect(ModelDownloadNetwork.allCases.contains(observed))
     }
 }
-
-// MARK: - The settings key
 
 /// `[models.download]`, read out of the host's own settings document
 /// (BR-AIL-23).
 @Suite("ModelDownloadSettings")
 struct ModelDownloadSettingsTests {
 
-    /// A document holding BOTH a provider list and the download table, because
-    /// that is the file the host actually has: one settings document, read by
-    /// the type that owns each part of it.
+    /// A document holding BOTH a provider list and the download table, because that is the file the host actually has:
+    /// one settings document, read by the type that owns each part of it.
     private func document(table: String) -> String {
         """
         [[providers]]
@@ -610,8 +517,6 @@ struct ModelDownloadSettingsTests {
         #expect(settings.allowExpensiveNetwork)
         #expect(settings.freeSpaceMarginBytes == 1_048_576)
 
-        // And the provider list still reads the same bytes: two types, one
-        // file, neither aware of the other's keys.
         let providers = try AIProviderSettings.parse(toml: toml, file: "providers.toml")
         #expect(providers.providers.count == 1)
     }
@@ -651,8 +556,6 @@ struct ModelDownloadSettingsTests {
                         """),
                 file: "/tmp/providers.toml")
         }
-        // Refused rather than clamped to zero: a clamp runs a policy nobody
-        // wrote, and the operator typed this value on purpose.
         guard case .settings(let file, let entry, let reason) = error else {
             Issue.record("expected a settings error, got \(error)")
             return
@@ -679,8 +582,6 @@ struct ModelDownloadSettingsTests {
     func aMissingFileIsTheDefault() throws {
         let absent = URL(fileURLWithPath: NSTemporaryDirectory())
             .appendingPathComponent("aikit-no-such-settings-\(UUID().uuidString).toml")
-        // The download policy is optional in a way a provider list is not: a
-        // host with no file still downloads models, under the default.
         #expect(try ModelDownloadSettings.load(from: absent) == ModelDownloadSettings())
     }
 
@@ -702,18 +603,9 @@ struct ModelDownloadSettingsTests {
     }
 }
 
-// MARK: - T-AIL-60, the integration — nothing is requested before the plan clears
-
 /// The plan, enforced where the bytes would have moved.
-///
-/// These run the real ``DefaultModelRegistry/download(id:onProgress:)``: the
-/// hub routes are answered from memory and the transfer is a stub that COUNTS,
-/// so "refused before any request" is asserted as a count of transfers and not
-/// as a claim about the order of two lines of code.
 @Suite("DefaultModelRegistry — a download is planned before it starts")
 struct DefaultModelRegistryPlanTests {
-
-    // MARK: - Fixtures
 
     private static let repository = "test/tiny-gguf"
     private static let weightsName = "tiny-gguf.gguf"
@@ -748,8 +640,6 @@ struct DefaultModelRegistryPlanTests {
         let bytes = payload
         let weights: FixtureHubTreeEntry =
             if let declaredSize {
-                // A size the hub published that the test never intends to
-                // transfer: enough to plan against 4 GB without writing it.
                 .lfsFile(
                     path: Self.weightsName,
                     sizeBytes: declaredSize,
@@ -787,8 +677,6 @@ struct DefaultModelRegistryPlanTests {
         )
     }
 
-    // MARK: - T-AIL-60
-
     @Test("a download that does not fit is refused before any file is requested")
     func refusedBeforeAnyRequest() async throws {
         let sandbox = try Sandbox(scope: "registry-plan-space")
@@ -808,11 +696,8 @@ struct DefaultModelRegistryPlanTests {
         #expect(needed == 4 * 1024 * 1024 * 1024 + ModelDownloadSettings.defaultFreeSpaceMarginBytes)
         #expect(free == 2 * 1024 * 1024 * 1024)
 
-        // The whole point: NOTHING was fetched.
         #expect(transport.callCount == 0)
-        // …and the tree WAS read, because that is where the size came from.
         #expect(hub.requestedPaths.contains { $0.contains("/tree/") })
-        // Nothing entered the manifest either.
         #expect(try sandbox.localStore.listLocal().isEmpty)
     }
 
@@ -869,8 +754,6 @@ struct DefaultModelRegistryPlanTests {
         let stored = try #require(try sandbox.localStore.listLocal().first)
         #expect(stored.descriptor.id == modelID)
         #expect(stored.descriptor.isLocal)
-        // The size the hub published, which this descriptor used to carry as 0
-        // because the tree was never read.
         #expect(stored.descriptor.sizeBytes == Int64(payload.count))
         #expect(try Data(contentsOf: stored.localPath) == payload)
         #expect(reported.fractions.last == 1.0)
@@ -887,9 +770,6 @@ struct DefaultModelRegistryPlanTests {
         try await registry.download(id: modelID) { _ in }
         #expect(transport.callCount == 1)
 
-        // Second call, same registry: the file is there and hashes to the
-        // published digest, so the plan has nothing to fetch — and a plan with
-        // nothing to fetch proceeds even on a path it would otherwise refuse.
         try await registry.download(id: modelID) { _ in }
         #expect(transport.callCount == 1)
         #expect(try sandbox.localStore.listLocal().count == 1)
@@ -899,8 +779,6 @@ struct DefaultModelRegistryPlanTests {
     func aCorruptDownloadIsNotRegistered() async throws {
         let sandbox = try Sandbox(scope: "registry-plan-corrupt")
         let hub = hub()
-        // The hub published `payload`'s digest; the transfer delivers something
-        // else, which is a truncated or substituted download.
         let transport = StubTransport(outcomes: [.write(Data("not the weights".utf8))])
         let registry = registry(
             sandbox, hub: hub, transport: transport, free: 100 * 1024 * 1024 * 1024)
@@ -915,9 +793,6 @@ struct DefaultModelRegistryPlanTests {
         #expect(file == Self.weightsName)
         #expect(algorithm == "sha256")
 
-        // Verified BEFORE registration: the manifest is untouched and the bytes
-        // are gone, so the next attempt starts clean rather than resuming onto
-        // a corrupt file.
         #expect(try sandbox.localStore.listLocal().isEmpty)
         let destination = try sandbox.localStore.fileURL(for: modelID, named: Self.weightsName)
         #expect(!FileManager.default.fileExists(atPath: destination.url.path))
@@ -935,8 +810,6 @@ struct DefaultModelRegistryPlanTests {
 
     @Test("a repository publishing several unnamed weights files is refused, listing them")
     func severalWeightsFilesAreRefused() throws {
-        // Picking "the largest" would choose a quantisation on the operator's
-        // behalf, and which quantisation to run is their decision.
         let error = try #require(throws: AIKitError.self) {
             _ = try DefaultModelRegistry.weightsFile(
                 among: [
@@ -975,8 +848,6 @@ struct DefaultModelRegistryPlanTests {
         #expect(transport.callCount == 0)
     }
 
-    // MARK: - The fixture is pinned to the production decoder (BR-EC-02)
-
     @Test("the tree fixture is read by the real decoder")
     func theTreeFixtureIsReadByTheRealDecoder() async throws {
         let bytes = payload
@@ -989,9 +860,6 @@ struct DefaultModelRegistryPlanTests {
             ]
         )
 
-        // `HuggingFaceClient.files` is the production decoder: if this mirror
-        // and `HFTreeEntry` ever disagree about a wire key, this fails rather
-        // than the suites above silently planning against a zero size.
         let files = try await HuggingFaceClient(networkService: hub)
             .files(repoId: Self.repository)
 
@@ -1003,14 +871,7 @@ struct DefaultModelRegistryPlanTests {
     }
 }
 
-// MARK: - T-AIL-61 — an interrupted download resumes
-
 /// BR-AIL-23: *"Interrupted downloads resume from where they stopped."*
-///
-/// `URLSession` hands back an opaque token when a download task fails
-/// part-way, and AIKit used to throw it away: a 4 GB model interrupted at
-/// 3.9 GB started again at zero, which on a metered path is the same bill
-/// twice.
 @Suite("ModelDownloader — resume")
 struct ModelDownloaderResumeTests {
 
@@ -1035,8 +896,6 @@ struct ModelDownloaderResumeTests {
 
     /// Any URL: a stub transport never dereferences it.
     private var sourceURL: URL { URL(fileURLWithPath: "/dev/null") }
-
-    // MARK: - The token store
 
     @Test("a token lives beside the file it belongs to")
     func theTokenLivesBesideTheFile() throws {
@@ -1068,12 +927,8 @@ struct ModelDownloaderResumeTests {
         let destination = try sandbox.destination("model.safetensors")
         let store = DownloadResumeStore()
         try store.save(Data(), for: destination.url)
-        // A zero-byte token resumes nothing, and handing it to URLSession would
-        // be a failure where a plain download was available.
         #expect(store.token(for: destination.url) == nil)
     }
-
-    // MARK: - The token URLSession hands back
 
     @Test("the resume token is read off the error URLSession throws")
     func theTokenIsReadOffTheError() {
@@ -1082,13 +937,9 @@ struct ModelDownloaderResumeTests {
             .networkConnectionLost, userInfo: [NSURLSessionDownloadTaskResumeData: token])
         #expect(ModelDownloader.resumeToken(from: failure) == token)
 
-        // An error with nothing to resume from yields nothing — not an empty
-        // Data that would be saved and then rejected.
         #expect(ModelDownloader.resumeToken(from: URLError(.timedOut)) == nil)
         #expect(ModelDownloader.resumeToken(from: AIKitError.downloadFailed("HTTP 500")) == nil)
     }
-
-    // MARK: - T-AIL-61
 
     @Test("an interrupted transfer resumes from its token")
     func anInterruptedTransferResumes() async throws {
@@ -1101,7 +952,6 @@ struct ModelDownloaderResumeTests {
             outcomes: [.failWithResumeToken(token), .write(payload)])
         let downloader = ModelDownloader(transport: transport.transport)
 
-        // First attempt: interrupted.
         await #expect(throws: URLError.self) {
             try await downloader.download(from: sourceURL, to: destination) { _ in }
         }
@@ -1112,7 +962,6 @@ struct ModelDownloaderResumeTests {
             "the token the failure carried was kept"
         )
 
-        // Second attempt: it continues from where it stopped.
         try await downloader.download(from: sourceURL, to: destination) { _ in }
         #expect(transport.calls.count == 2)
         #expect(transport.calls[1].token == token)
@@ -1129,8 +978,6 @@ struct ModelDownloaderResumeTests {
         let destination = try sandbox.destination("model.safetensors")
         let payload = Data("the whole file".utf8)
 
-        // A token from an earlier run, for a partial file the server has since
-        // moved on from: the resumed attempt is rejected, the plain one works.
         try DownloadResumeStore().save(Data("stale".utf8), for: destination.url)
 
         let transport = StubTransport(outcomes: [.failWithoutToken, .write(payload)])
@@ -1178,10 +1025,6 @@ struct ModelDownloaderResumeTests {
 
     @Test("an interrupted registry download resumes and is verified before registration")
     func aRegistryDownloadResumesAndVerifies() async throws {
-        // The whole of T-AIL-61 through the shipped path: the registry's
-        // downloader is interrupted, keeps its token, resumes from it, and the
-        // bytes that finally arrive are hashed against the hub's digest BEFORE
-        // the model enters the manifest.
         let paths = try TestPathLayer(scope: "registry-resume")
         try FileManager.default.createDirectory(
             at: paths.layer.base(of: AIKitNode.models), withIntermediateDirectories: true)

@@ -4,29 +4,16 @@ import Testing
 
 @testable import AIKit
 
-// MARK: - ProviderRouterFallbackTests
-//
-// A fallback that answers must say who answered, and a fallback that fails must
-// say what each provider said (BR-AIL-06, BR-AIL-07). `routeWithFallback` used
-// to do neither: `catch { continue }` dropped every cause and threw a bare
-// `allProvidersFailed`.
-//
-// No provider here is real (BR-AIL-12): `MockAIProvider` throws what it is told
-// to throw.
-
 @Suite("ProviderRouter — fallback keeps its evidence")
 struct ProviderRouterFallbackTests {
 
     private func router() -> ProviderRouter {
-        // The fallback list is the method's argument, not the router's own.
         ProviderRouter(providers: [])
     }
 
     private func request() -> AIRequest {
         AIRequest(messages: [AIMessage(role: .user, content: "hi")])
     }
-
-    // MARK: - T-AIL-08 — the answer names who answered
 
     @Test("the response names the provider that answered, not the one asked first")
     func namesWhoAnswered() async throws {
@@ -80,8 +67,6 @@ struct ProviderRouterFallbackTests {
         #expect(second.completeCallCount == 0)
     }
 
-    // MARK: - T-AIL-09 — every cause is kept
-
     @Test("a total failure lists every provider and its cause")
     func keepsEveryCause() async throws {
         let refused = MockAIProvider(id: "lmstudio-local", capabilities: .textGeneration)
@@ -101,7 +86,6 @@ struct ProviderRouterFallbackTests {
             else {
                 return false
             }
-            // Every provider asked, in order, each with its own cause.
             #expect(attempts.count == 3)
             #expect(attempts.map(\.providerID) == ["lmstudio-local", "openai-cloud", "mlx/local"])
             #expect(attempts[0].cause.contains(fixtureServerHostPort))
@@ -124,7 +108,6 @@ struct ProviderRouterFallbackTests {
             #expect(message.contains("alpha"))
             #expect(message.contains("beta"))
             #expect(message.contains("HTTP 500"))
-            // A bare case is what this replaced; the count proves it is not back.
             #expect(message.contains("2 provider(s) failed"))
             return true
         }
@@ -149,8 +132,6 @@ struct ProviderRouterFallbackTests {
         }
     }
 
-    // MARK: - Stopping instead of burning the list
-
     @Test("an error no other provider can fix is rethrown as itself")
     func nonEligibleFirstErrorKeepsItsType() async throws {
         let refusing = MockAIProvider(id: "only", capabilities: .textGeneration)
@@ -162,7 +143,6 @@ struct ProviderRouterFallbackTests {
                 request: request(), providers: [refusing, never]
             )
         }
-        // The walk stopped: trying the rest could not have helped.
         #expect(never.completeCallCount == 0)
     }
 
@@ -184,20 +164,14 @@ struct ProviderRouterFallbackTests {
             else {
                 return false
             }
-            // The first provider's cause would be lost if the second error
-            // simply propagated.
             #expect(attempts.map(\.providerID) == ["down", "refusing"])
             return true
         }
         #expect(never.completeCallCount == 0)
     }
 
-    // MARK: - One eligibility rule, shared with the chain
-
     @Test("the router and the chain agree on what falls back")
     func oneRuleForBothCallers() {
-        // Same inputs through both doors: the chain's own check now delegates to
-        // the rule the router uses, so drift between them cannot return.
         let errors: [any Error] = [
             URLError(.cannotConnectToHost),
             URLError(.badURL),
@@ -218,9 +192,6 @@ struct ProviderRouterFallbackTests {
 
     @Test("a server that answered is not retried elsewhere")
     func aRealReplyIsNotRetried() {
-        // The distinction the rule is built on: the server was reached and said
-        // something, so asking a different server changes the answer rather than
-        // recovering it.
         #expect(!FallbackEligibility.allows(LMStudioProvider.LMStudioError.emptyContent))
         #expect(!FallbackEligibility.allows(LMStudioProvider.LMStudioError.httpError(400, "bad")))
         #expect(FallbackEligibility.allows(LMStudioProvider.LMStudioError.connectionRefused("h")))
@@ -245,13 +216,8 @@ struct ProviderRouterFallbackTests {
         #expect(!FallbackEligibility.allows(SomeCallerError()))
     }
 
-    // MARK: - A slow local model is not a down one
-
     @Test("a provider that is merely slow is never cut off by the router")
     func noRouterSideDeadline() async throws {
-        // A cold MLX model loads weights before its first token. The router
-        // imposes no deadline, so a slow answer is still an answer: the timeout
-        // is the caller's input.
         let slow = SlowProvider(id: "cold-mlx", delay: .milliseconds(120))
 
         let response = try await router().routeWithFallback(

@@ -1,9 +1,6 @@
 import CoreKit
 import Foundation
 
-// `URLSession` and `URLRequest` live in FoundationNetworking on a
-// swift-corelibs platform, and in Foundation on an Apple one (W30 of spec
-// ai-layer-aikit-core-2026-10-31).
 #if canImport(FoundationNetworking)
 import FoundationNetworking
 #endif
@@ -44,29 +41,10 @@ struct DownloadProgress: Sendable {
     }
 }
 
-// MARK: - Resume
-
-/// Where a partial transfer's resume token is kept: beside the file it belongs
-/// to.
-///
-/// W33 of spec ai-layer-aikit-core-2026-10-31, BR-AIL-23: *"Interrupted
-/// downloads resume from where they stopped."* `URLSession` hands back an
-/// opaque `Data` token when a download task fails part-way, and before this
-/// wave AIKit threw it away — so a 4 GB model interrupted at 3.9 GB started
-/// again at zero, which on a metered path is the same bill twice.
-///
-/// Beside the file rather than in one index, because that is what makes the
-/// token impossible to orphan: the store's own layout already places the file,
-/// deleting the model's directory takes its tokens with it, and there is no
-/// second place to keep consistent. The name is the destination's own with one
-/// extension appended — no separator is spelled here, and the location is
-/// derived from a ``ModelFileDestination`` the path layer resolved.
+/// Where a partial transfer's resume token is kept: beside the file it belongs to.
 struct DownloadResumeStore: Sendable {
 
     /// The extension appended to a destination's name.
-    ///
-    /// Prefixed, so a token cannot be mistaken for the model file it belongs to
-    /// by a human reading the directory or by a pattern selecting weights.
     static let tokenExtension = "aikit-resume"
 
     private var fileManager: FileManager { .default }
@@ -77,10 +55,6 @@ struct DownloadResumeStore: Sendable {
     }
 
     /// The stored token, or `nil` when there is none to resume from.
-    ///
-    /// An unreadable token is `nil` rather than an error: it is an
-    /// optimisation, and the honest fall-back for one that cannot be read is
-    /// to fetch the file again.
     func token(for destination: URL) -> Data? {
         let url = location(for: destination)
         guard let data = try? Data(contentsOf: url), !data.isEmpty else { return nil }
@@ -101,39 +75,10 @@ struct DownloadResumeStore: Sendable {
     }
 }
 
-// MARK: - Downloader
-
 /// Async model downloader with progress reporting and resume.
-///
-/// W23 of spec ai-layer-aikit-core-2026-10-31 narrowed what it will write to.
-/// The destination is a ``ModelFileDestination``, which only ``ModelStore``
-/// mints and only by resolving a ``VirtualPathOwning`` declaration through the
-/// injected CoreKit path layer. A bare `URL` is no longer accepted, so the one
-/// type that moves bytes onto the disk cannot be handed a location somebody
-/// composed by hand — and the containment of that location is settled where it
-/// is RESOLVED (a `PathSegment` cannot hold `..` or a separator) rather than
-/// re-checked, or forgotten, here.
-///
-/// It still names no directory of its own: it creates the parent of the
-/// location it was given and nothing else. Resolution creates nothing, the
-/// writer creates what it needs (CoreKit BR-RP-01).
-///
-/// W33 added resume (BR-AIL-23). The decision ABOVE the transfer — read a
-/// stored token, pass it to the transfer, store a fresh one when the transfer
-/// fails carrying one, start over once when a stored token is rejected, forget
-/// it on success — is this type's own logic, and ``Transport`` is the seam that
-/// makes it provable without a server (BR-AIL-12).
 struct ModelDownloader: Sendable {
 
     /// How bytes actually move.
-    ///
-    /// Injected so the resume decision above it can be exercised against a
-    /// transfer that fails on purpose. The default is `URLSession`, so a host
-    /// that configures nothing runs the real one.
-    ///
-    /// `resumeToken` is the token to continue from, or `nil` to fetch the whole
-    /// file. A transport that cannot resume ignores it and fetches the file —
-    /// the result is correct either way, only slower.
     typealias Transport = @Sendable (
         _ url: URL,
         _ destination: URL,
@@ -145,8 +90,6 @@ struct ModelDownloader: Sendable {
     private let resume: DownloadResumeStore
 
     /// - Parameters:
-    ///   - transport: how bytes move. Defaults to `URLSession`.
-    ///   - resume: where resume tokens are kept. Defaults to beside the file.
     init(transport: Transport? = nil, resume: DownloadResumeStore = DownloadResumeStore()) {
         self.transport = transport ?? { url, destination, token, onProgress in
             try await Self.urlSessionTransfer(
@@ -156,19 +99,12 @@ struct ModelDownloader: Sendable {
     }
 
     /// Download a file from URL to the resolved location, with progress.
-    ///
-    /// Resumes from a stored token when there is one. A stored token is a guess
-    /// about a partial file on a server that may have moved on, so a failure
-    /// WITH a token is retried once from the start: a token that has gone stale
-    /// must not wedge a model permanently. A failure without one is the news,
-    /// and any fresh token it carries is kept for next time.
     func download(
         from url: URL,
         to destination: ModelFileDestination,
         onProgress: @Sendable @escaping (DownloadProgress) -> Void
     ) async throws {
         let target = destination.url
-        // The writer creates the directory it writes into.
         let parentDir = target.deletingLastPathComponent()
         if !FileManager.default.fileExists(atPath: parentDir.path) {
             try FileManager.default.createDirectory(
@@ -186,16 +122,12 @@ struct ModelDownloader: Sendable {
         do {
             try await attempt(url, target, token, onProgress)
         } catch {
-            // A cancelled task is not a stale token, and retrying it would
-            // ignore the cancellation.
             try Task.checkCancellation()
             resume.clear(for: target)
             try await attempt(url, target, nil, onProgress)
         }
         resume.clear(for: target)
     }
-
-    // MARK: - Private
 
     /// One transfer, keeping whatever resume token its failure carried.
     private func attempt(
@@ -208,9 +140,6 @@ struct ModelDownloader: Sendable {
             try await transport(url, target, token, onProgress)
         } catch {
             if let fresh = Self.resumeToken(from: error) {
-                // Best effort: failing to KEEP a token costs the next attempt
-                // its head start and must not replace the transfer's own error,
-                // which is the one the caller has to act on.
                 try? resume.save(fresh, for: target)
             }
             throw error
@@ -218,11 +147,6 @@ struct ModelDownloader: Sendable {
     }
 
     /// The resume token a failed download carries, if any.
-    ///
-    /// `URLSession` puts it on the error's `userInfo` under
-    /// `NSURLSessionDownloadTaskResumeData`. Read from the `NSError` bridge
-    /// rather than by matching on `URLError`, because the same key is how both
-    /// a `URLError` and a plain `NSError` from the same failure carry it.
     static func resumeToken(from error: any Error) -> Data? {
         (error as NSError).userInfo[NSURLSessionDownloadTaskResumeData] as? Data
     }
@@ -248,8 +172,6 @@ struct ModelDownloader: Sendable {
             (tempURL, response) = try await session.download(from: url)
         }
 
-        // 206 Partial Content is what a resumed transfer answers, and it is
-        // inside this range: a resumed download must not read as a failure.
         guard let httpResponse = response as? HTTPURLResponse,
             200..<400 ~= httpResponse.statusCode
         else {

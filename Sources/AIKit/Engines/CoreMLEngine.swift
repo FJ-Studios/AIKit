@@ -1,24 +1,10 @@
-// STATUS: the planned on-device (iOS / mobile) engine — operator decided to KEEP it
-// (2026-11-04), to be wired and used soon on mobile (CoreML preferred over MLX for iOS).
-// Today it is built and unit-tested at the helper level only: NO production caller
-// constructs it (only tests do), and it has NOT yet been run on real weights / real
-// inference. The mobile consumer will inject `modelsDirectory` from the settings/path
-// SSoT. On macOS the path that actually runs is WhisperCLIProvider.
-// (W6 deliverable of ai-layer spec 8badc87f.)
-
 #if canImport(CoreML)
     import AVFoundation
     import CoreML
     import Foundation
 
-    /// Runtime engine for CoreML compiled models (.mlmodel/.mlpackage).
-    /// Best for vision tasks on Neural Engine (ANE): OCR, layout detection, inpainting.
-    ///
-    /// Since W6 of spec `ai-layer-aikit-core-2026-10-31` the engine also serves
-    /// voice: a descriptor in ``ModelDomain/voice``, or one advertising
-    /// `.voiceToText`, loads as a transcriber instead of as a generic model.
-    /// That is the iOS half of S3.5 — Core ML runs on the Neural Engine on both
-    /// platforms, so an iPhone needs no CLI to transcribe.
+    /// Runtime engine for CoreML compiled models (.mlmodel/.mlpackage). Best for vision tasks on Neural Engine (ANE):
+    /// OCR, layout detection, inpainting.
     final class CoreMLEngine: RuntimeEngine, @unchecked Sendable {
         let id = "coreml"
         let displayName = "Apple CoreML"
@@ -31,27 +17,19 @@
         private var _loadedModels: [ModelIdentifier] = []
 
         /// - Parameter modelsDirectory: Where compiled models live. Injected, never
-        ///   defaulted: the directory is the caller's to decide from the Shikki
-        ///   path layer, so AIKit owns no home-relative folder of its own.
         init(modelsDirectory: URL) {
             self.modelsDirectory = modelsDirectory
         }
 
         var isAvailable: Bool {
-            // CoreML is available on all Apple platforms.
             true
         }
-
-        // MARK: - RuntimeEngine
 
         func loadModel(_ descriptor: ModelDescriptor) async throws -> any AIProvider {
             let model = try await compiledModel(for: descriptor)
 
             let provider: any AIProvider
             if Self.isVoice(descriptor) {
-                // Which engine serves a task is config at the point of use,
-                // never a code branch (BR-AIL-08): the descriptor the caller
-                // passed is what decides, not a name match inside AIKit.
                 provider = CoreMLWhisperProvider(
                     id: "\(id)/\(descriptor.id.modelId)",
                     displayName: "\(displayName) — \(descriptor.name)",
@@ -83,13 +61,7 @@
             _loadedModels
         }
 
-        // MARK: - Loading
-
         /// Whether a descriptor asks for transcription.
-        ///
-        /// Either signal is enough: a catalog that fills `domain` and one that
-        /// fills `capabilities` both reach the voice path, so a transcriber is
-        /// never loaded as a generic model because one field was left blank.
         static func isVoice(_ descriptor: ModelDescriptor) -> Bool {
             descriptor.domain == .voice || descriptor.capabilities.contains(.voiceToText)
         }
@@ -115,20 +87,11 @@
             }
 
             let config = MLModelConfiguration()
-            config.computeUnits = .all  // Use ANE + GPU + CPU as needed.
+            config.computeUnits = .all
             return try MLModel(contentsOf: compiledURL, configuration: config)
         }
 
-        // MARK: - Voice weights, from config
-
         /// Core ML Whisper packages in descending preference.
-        ///
-        /// `small` leads because the Flsh voice spec
-        /// (`features/flsh-whisper-e4b-voice-stack.md`, BR-01) chose
-        /// Whisper-small (~460 MB, ~4.4% WER) as the on-device default, with
-        /// large reserved as the Mac upgrade. A caller on a machine with the
-        /// headroom passes its own list to ``resolveVoiceWeights(preferring:)``
-        /// rather than AIKit guessing from the host — the point of BR-AIL-08.
         static let voiceWeightsPreference = [
             "whisper-small.mlmodelc",
             "whisper-small.mlpackage",
@@ -136,10 +99,8 @@
             "whisper-base.mlpackage",
         ]
 
-        /// Ids of the compiled models installed in ``modelsDirectory``: each
-        /// `<id>.mlmodelc` bundle's name minus the extension, sorted. Empty when
-        /// the directory is missing. An id returned here resolves through
-        /// ``loadModel(_:)`` as `<modelsDirectory>/<id>.mlmodelc`.
+        /// Ids of the compiled models installed in ``modelsDirectory``: each `<id>.mlmodelc` bundle's name minus the
+        /// extension, sorted. Empty when the directory is missing.
         func availableModelIDs() -> [String] {
             let entries = (try? FileManager.default.contentsOfDirectory(
                 at: modelsDirectory, includingPropertiesForKeys: nil)) ?? []
@@ -149,12 +110,7 @@
                 .sorted()
         }
 
-        /// The most preferred voice weights present in ``modelsDirectory``, or
-        /// `nil` when none are installed.
-        ///
-        /// This is what makes the model reachable from config: a caller asks
-        /// what is on disk and passes the answer in a `ModelDescriptor`,
-        /// instead of a path being decided inside the engine.
+        /// The most preferred voice weights present in ``modelsDirectory``, or `nil` when none are installed.
         func resolveVoiceWeights(
             preferring preference: [String] = CoreMLEngine.voiceWeightsPreference
         ) -> URL? {
@@ -165,8 +121,6 @@
             return nil
         }
     }
-
-    // MARK: - CoreMLProvider
 
     /// AIProvider that wraps a loaded CoreML model for inference.
     struct CoreMLProvider: AIProvider, @unchecked Sendable {
@@ -188,25 +142,17 @@
         }
 
         func complete(request: AIRequest) async throws -> AIResponse {
-            // S3.2, second half. A vision or OCR model handed a `.wav` would
-            // otherwise read `messages`, ignore the audio entirely and answer
-            // about nothing — a wrong answer wearing a right answer's clothes.
             try request.rejectUnservableAudio(by: capabilities)
 
             let startTime = ContinuousClock.now
 
-            // CoreML models have model-specific I/O. For now, pass the user message
-            // as a generic text input and return the model output as text.
-            // Real implementations will specialize per model type (vision, OCR, etc.).
             guard let prompt = request.messages.first(where: { $0.role == .user })?.content else {
                 throw AIKitError.requestFailed("No user message found for CoreML inference")
             }
 
-            // Generic feature provider with a "text" input.
             let input = try MLDictionaryFeatureProvider(dictionary: ["text": prompt as NSString])
             let output = try await model.prediction(from: input)
 
-            // Extract first output feature as string.
             var resultText = ""
             for name in output.featureNames {
                 if let value = output.featureValue(for: name)?.stringValue {
@@ -229,35 +175,7 @@
         }
     }
 
-    // MARK: - CoreMLWhisperProvider
-
     /// Transcribes the audio an `AIRequest` carries through a Core ML model.
-    ///
-    /// The iOS half of S3.5. It answers through the same `AIProvider` surface
-    /// as every other provider — a transcription is an `AIRequest` with an
-    /// audio input, not a separate protocol (BR-AIL-01).
-    ///
-    /// ## What this provider fills, and what it refuses
-    ///
-    /// Core ML models declare their own I/O, and a Whisper conversion is a
-    /// *pipeline*: a mel-spectrogram stage takes a window of raw 16 kHz mono
-    /// samples, and the encoder stage after it takes that stage's mel output.
-    /// This provider fills from an audio file exactly what an audio file can
-    /// honestly fill:
-    ///
-    /// - a **string** input receives the audio's path, which is what an
-    ///   end-to-end packaged converter asks for;
-    /// - a **one-dimensional** multi-array receives the decoded samples,
-    ///   padded or truncated to the declared window;
-    /// - anything else — a mel-shaped array, an image — is **refused by name**
-    ///   with ``AIKitError/requestFailed(_:)``.
-    ///
-    /// That last clause is the important one. Chaining a multi-stage Whisper
-    /// pipeline is not part of W6, so rather than feed samples into a
-    /// mel-shaped tensor and return whatever comes out, the provider says which
-    /// feature it could not fill and what that feature wanted. An empty
-    /// transcript is likewise an error, never a successful empty answer: the
-    /// stub this provider replaces returned `""` forever and nothing noticed.
     struct CoreMLWhisperProvider: AIProvider, @unchecked Sendable {
         let id: String
         let displayName: String
@@ -319,12 +237,7 @@
             )
         }
 
-        // MARK: - Resolving the audio
-
         /// The audio input as a readable local file.
-        ///
-        /// Data carried in the request is written to a temporary file because
-        /// `AVAudioFile` reads paths, not bytes.
         static func fileURL(for audio: AIInput) throws -> URL {
             switch audio.source {
             case .url(let url):
@@ -356,13 +269,9 @@
         }
 
         /// Decodes an audio file to mono `Float` samples at 16 kHz.
-        ///
-        /// Whisper is trained at one rate on one channel, so anything else has
-        /// to be converted rather than reinterpreted.
         static func samples(at url: URL) throws -> [Float] {
             let buffer = try decode(url)
 
-            // Already 16 kHz mono float: no conversion to do.
             if buffer.format.sampleRate == sampleRate,
                 buffer.format.channelCount == 1,
                 buffer.format.commonFormat == .pcmFormatFloat32,
@@ -451,12 +360,7 @@
             return Array(UnsafeBufferPointer(start: channel[0], count: Int(converted.frameLength)))
         }
 
-        // MARK: - Filling the model's inputs
-
         /// Builds the feature provider for whatever the loaded package declares.
-        ///
-        /// - Throws: ``AIKitError/requestFailed(_:)`` naming the feature and
-        ///   the shape it wanted, when an audio file cannot honestly fill it.
         static func featureProvider(
             for inputs: [String: MLFeatureDescription],
             audioURL: URL
@@ -479,8 +383,6 @@
                     else {
                         throw Self.cannotFill(name, description)
                     }
-                    // Decoded at most once, however many windows the package
-                    // declares.
                     let audio = try decoded ?? samples(at: audioURL)
                     decoded = audio
                     features[name] = try Self.multiArray(
@@ -500,9 +402,6 @@
         }
 
         /// The refusal for a feature an audio file cannot fill.
-        ///
-        /// Names the feature and what it wanted, so the operator sees which
-        /// stage of a Whisper pipeline is missing rather than a bad transcript.
         private static func cannotFill(_ name: String, _ description: MLFeatureDescription) -> AIKitError {
             let wanted: String
             if let shape = description.multiArrayConstraint?.shape {
@@ -517,21 +416,15 @@
             )
         }
 
-        /// The sample count a shape asks for, or `nil` when the shape is not a
-        /// plain window of samples.
-        ///
-        /// Leading unit dimensions are a batch axis and are ignored, so both
-        /// `[480000]` and `[1, 480000]` are a 30-second window. Anything with
-        /// two real axes is a spectrogram, not samples.
+        /// The sample count a shape asks for, or `nil` when the shape is not a plain window of samples.
         static func sampleWindow(in shape: [NSNumber]) -> Int? {
             let squeezed = Array(shape.map(\.intValue).drop(while: { $0 == 1 }))
             guard squeezed.count == 1, let window = squeezed.first, window > 1 else { return nil }
             return window
         }
 
-        /// Fits the decoded samples to the declared window: zero-padded when
-        /// the audio is shorter, truncated when it is longer, which is how a
-        /// fixed Whisper window is fed.
+        /// Fits the decoded samples to the declared window: zero-padded when the audio is shorter, truncated when it is
+        /// longer, which is how a fixed Whisper window is fed.
         static func multiArray(
             from samples: [Float],
             window: Int,
@@ -554,9 +447,6 @@
             for index in 0..<count {
                 array[index] = NSNumber(value: samples[index])
             }
-            // Pad the tail explicitly. `MLMultiArray` happens to hand back
-            // zeroed storage, but that is not promised anywhere, and silence
-            // that is only silence by luck would be a hard bug to see.
             if count < window {
                 let silence = NSNumber(value: Float.zero)
                 for index in count..<window { array[index] = silence }
@@ -564,11 +454,8 @@
             return array
         }
 
-        // MARK: - Reading the result
-
-        /// The first non-empty string output, or `nil` when the model said
-        /// nothing — which the caller turns into a typed error rather than an
-        /// empty transcript.
+        /// The first non-empty string output, or `nil` when the model said nothing — which the caller turns into a
+        /// typed error rather than an empty transcript.
         static func transcript(in output: MLFeatureProvider) -> String? {
             for name in output.featureNames.sorted() {
                 guard let value = output.featureValue(for: name), value.type == .string else { continue }

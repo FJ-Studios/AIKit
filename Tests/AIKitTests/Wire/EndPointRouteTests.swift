@@ -4,27 +4,6 @@ import Testing
 
 @testable import AIKit
 
-// MARK: - The captured route tables
-//
-// T-AIL-39. BR-AIL-16 makes a family's `EndPoint` enum the SSoT for that API:
-// one case per documented route, ALL routes, each with its path and method.
-//
-// The tables below are the provider's own documentation, captured on
-// 2026-11-12 with `lightpanda fetch --dump markdown --strip-mode full` and
-// transcribed here VERBATIM from the "Supported endpoints" table of each page:
-//
-// - OpenAI-shaped: https://lmstudio.ai/docs/developer/openai-compat
-// - LM Studio native: https://lmstudio.ai/docs/developer/rest
-// - Anthropic: https://docs.anthropic.com/en/api/messages
-//   and https://platform.claude.com/docs/en/api/http/models/list
-// - HuggingFace Hub: https://huggingface.co/docs/hub/api
-//
-// This file is the ENFORCER and the tables are its evidence: a route the
-// document lists and the enum does not declare fails here, and so does the
-// reverse. The two cannot drift without one of these assertions going red,
-// which is the point of writing the expectation out rather than deriving it
-// from the enum (BR-EC-02).
-
 /// What a document says an API's routes are.
 struct DocumentedAPI: Sendable, CustomTestStringConvertible {
     let name: String
@@ -77,8 +56,6 @@ private let documentedAPIs: [DocumentedAPI] = [
     ),
 ]
 
-// MARK: - T-AIL-39
-
 @Suite("EndPointRouteTests — every documented route is a case")
 struct EndPointRouteTests {
 
@@ -109,8 +86,6 @@ struct EndPointRouteTests {
     func noDuplicateRoute(api: DocumentedAPI) {
         #expect(Set(api.declared.map(\.path)).count == api.declared.count, "\(api.name)")
     }
-
-    // MARK: - The enum's cases agree with its own table
 
     @Test("every OpenAI case builds the path and method its table declares")
     func openAICasesMatchTheTable() throws {
@@ -179,8 +154,6 @@ struct EndPointRouteTests {
                 body: AnthropicCountTokensRequest(model: "m", messages: messages, system: nil)
             ),
             AnthropicEndPoint.models(address: address, credential: nil),
-            // The templated segment is filled in, so the built path is the
-            // concrete one; the table keeps the template.
             AnthropicEndPoint.model(address: address, credential: nil, id: "claude-x"),
         ].map { (path: $0.path, method: $0.method) }
 
@@ -223,8 +196,6 @@ struct EndPointRouteTests {
         #expect(built.map(\.method) == LMStudioEndPoint.routes.map(\.method))
     }
 
-    // MARK: - HuggingFace, r4500469694
-
     @Test("the HuggingFace file-resolve route is a case, served from the host root")
     func huggingFaceResolveIsACase() throws {
         let request = try NetworkService().createRequest(
@@ -238,7 +209,6 @@ struct EndPointRouteTests {
             request.url?.absoluteString
                 == "https://huggingface.co/mlx-community/Mistral-7B-Instruct-v0.3-4bit/resolve/main/model.safetensors"
         )
-        // NOT under /api: the resolve route is the repository itself.
         #expect(request.url?.path.hasPrefix("/api") == false)
     }
 
@@ -251,15 +221,8 @@ struct EndPointRouteTests {
         #expect(model.url?.path == "/api/models/a/b")
     }
 
-    // MARK: - No route literal outside Endpoints/
-
     @Test("no AI route literal is written outside an Endpoints directory")
     func noRouteLiteralOutsideEndpoints() throws {
-        // BR-AIL-16's second half: the route strings exist in ONE place. The
-        // workaround this forbids is the one shikki had — stripping `/v1` off
-        // a configured URL — and the bug it forbids is a hand-built
-        // `"\(baseURL)/v1/models"`, which produced `/v1/v1/models` for an
-        // address that still carried the prefix.
         let sources = Self.repositoryRoot.appendingPathComponent("Sources")
         let offenders = try Self.swiftFiles(under: sources)
             .filter { !$0.path.contains("/Endpoints/") }
@@ -275,11 +238,11 @@ struct EndPointRouteTests {
     /// The repository root, found from this file rather than from the process's
     /// working directory, which a test runner does not promise.
     static var repositoryRoot: URL {
-        URL(fileURLWithPath: #filePath)  // Tests/AIKitTests/Wire/EndPointRouteTests.swift
-            .deletingLastPathComponent()  // Wire
-            .deletingLastPathComponent()  // AIKitTests
-            .deletingLastPathComponent()  // Tests
-            .deletingLastPathComponent()  // <root>
+        URL(fileURLWithPath: #filePath)
+            .deletingLastPathComponent()
+            .deletingLastPathComponent()
+            .deletingLastPathComponent()
+            .deletingLastPathComponent()
     }
 
     static func swiftFiles(under directory: URL) throws -> [URL] {

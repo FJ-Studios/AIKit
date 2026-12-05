@@ -2,8 +2,6 @@ import Foundation
 
 // MARK: - Chat Completion Request
 
-// CodingKey for ChatCompletionRequest.ChatMessage fields.
-// Defined at file scope to avoid a 2-level nesting violation (SwiftLint `nesting`).
 private enum ChatMessageKey: String, CodingKey {
     case role, content
     case toolCalls = "tool_calls"
@@ -52,8 +50,6 @@ struct ChatCompletionRequest: Encodable, Sendable {
         func encode(to encoder: Encoder) throws {
             var container = encoder.container(keyedBy: ChatMessageKey.self)
             try container.encode(role, forKey: .role)
-            // Only encode content when present; omitting it produces the
-            // correct wire format for a tool-calls-only assistant message.
             if let content {
                 try container.encode(content, forKey: .content)
             }
@@ -92,17 +88,6 @@ struct ChatCompletionRequest: Encodable, Sendable {
 struct ChatCompletionResponseDTO: Codable, Sendable, Equatable {
     let id: String
     /// The model that actually answered.
-    ///
-    /// Optional because a reply is not required to echo it. Measured on LM
-    /// Studio 2026-10-31: this surface *ignores* an unknown `model` in the
-    /// request and answers with whatever is loaded, so the request's model name
-    /// is not evidence of who answered and the reply's value is (BR-AIL-06).
-    ///
-    /// No PRODUCTION call site builds this type memberwise — AIKit reads
-    /// replies and never writes one. It gained `Encodable` in W24 so a test
-    /// fixture can be MINTED from the same declaration the decoder reads,
-    /// instead of being a second, hand-written statement of the same wire
-    /// shape that drifts from it silently (AIKit#18 r4500592040 and siblings).
     let model: String?
     let choices: [Choice]
     let usage: Usage?
@@ -239,8 +224,6 @@ struct JSONFragment: Encodable, Sendable {
                 )
             )
         }
-        // Throws on invalid JSON rather than silently encoding a raw string.
-        // A malformed fragment is a programming error and must surface.
         let object = try JSONSerialization.jsonObject(with: data)
         let reEncoded = try JSONSerialization.data(withJSONObject: object)
         let rawValue = try JSONDecoder().decode(AnyCodable.self, from: reEncoded)
@@ -293,27 +276,15 @@ private enum AnyCodable: Codable, Sendable {
     }
 }
 
-// MARK: - Chat Completion Reply
-
-/// One reply from `/v1/chat/completions`, in either shape the surface answers
-/// with.
-///
-/// A completion is the normal shape. The other one is a 2xx carrying an error
-/// body, which an OpenAI-compatible server returns for a request it accepted
-/// and then could not serve — a model name it has not loaded, a `/v1` left in
-/// the server root. Asking for `ChatCompletionResponseDTO` alone turns that
-/// answer into a `DecodingError` and loses the server's own words. BR-AIL-10
-/// requires those words to reach the caller, so the reply type admits both
-/// shapes and `OpenAIChatCodec` decides which one is a failure.
+/// One reply from `/v1/chat/completions`, in either shape the surface answers with.
 enum ChatCompletionReply: Decodable, Sendable {
     /// The server answered with choices.
     case completion(ChatCompletionResponseDTO)
     /// The server answered 2xx and named what went wrong.
     case serverError(message: String)
 
-    /// Error bodies are read by the shared `wireErrorMessage`, which tests for
-    /// an absent or null `error` explicitly and throws on a malformed one, so
-    /// a decode failure is never mistaken for "no error, so a completion".
+    /// Error bodies are read by the shared `wireErrorMessage`, which tests for an absent or null `error` explicitly and
+    /// throws on a malformed one, so a decode failure is never mistaken for "no error, so a completion".
     init(from decoder: Decoder) throws {
         if let message = try wireErrorMessage(in: decoder) {
             self = .serverError(message: message)

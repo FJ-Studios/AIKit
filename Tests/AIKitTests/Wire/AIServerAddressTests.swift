@@ -3,19 +3,6 @@ import Testing
 
 @testable import AIKit
 
-// MARK: - AIServerAddressTests
-//
-// BR-AIL-18: an address is validated ONCE, and its only initializer throws.
-// W21 of spec ai-layer-aikit-core-2026-10-31 completes the rule with `reach`
-// and the ratchet scope (T-AIL-43, T-AIL-44); this suite covers the type this
-// wave introduces.
-//
-// What it replaces, and why the refusals matter: `AIWireServer` defaulted a
-// missing scheme to `http` and a missing host to `127.0.0.1`, so SIX of the
-// panel's ten inputs were EXECUTED against the operator's own machine instead
-// of being refused — one of them carrying a bearer key (AIKit#18 r4500281951,
-// r4500300887).
-
 @Suite("AIServerAddress — a root, validated once, with nothing defaulted")
 struct AIServerAddressTests {
 
@@ -56,12 +43,8 @@ struct AIServerAddressTests {
             "http://192.168.1.42:1234", "http://studio.local:1234", "http://10.0.0.7:11434",
         ])
     func aLANHostIsFine(root: String) throws {
-        // The LAN Mac running LM Studio. W21 classifies it as
-        // `.privateNetwork`; here it simply must not be refused.
         #expect(try AIServerAddress(validating: root).description == root)
     }
-
-    // MARK: - Refusals
 
     @Test("a root carrying a path is refused, and the path is named")
     func aPathIsRefused() throws {
@@ -78,9 +61,6 @@ struct AIServerAddressTests {
 
     @Test("a proxy path is refused too, rather than silently stripped")
     func aProxyPathIsRefused() throws {
-        // The failure the silent-fail table calls "looks like a bad reply":
-        // this used to become `/openai/v1/v1/chat/completions`, answered 200
-        // with an error body, and read as the model misbehaving.
         let error = #expect(throws: AIKitError.self) {
             _ = try AIServerAddress(validating: "https://proxy.corp/openai/v1")
         }
@@ -101,15 +81,12 @@ struct AIServerAddressTests {
             Issue.record("expected .invalidServerAddress for '\(input)'")
             return
         }
-        // The value is named, so the operator can find it in their file.
         #expect(value == input.trimmingCharacters(in: .whitespacesAndNewlines) || value == input)
         #expect(!reason.isEmpty)
     }
 
     @Test("a bare host:port is refused rather than assumed to be http")
     func aBareHostPortIsRefused() throws {
-        // `URLComponents` reads `127.0.0.1:1234` as scheme `127.0.0.1`, which
-        // is exactly how the old `?? "http"` defaulting hid the mistake.
         let error = #expect(throws: AIKitError.self) {
             _ = try AIServerAddress(validating: "127.0.0.1:1234")
         }
@@ -133,9 +110,6 @@ struct AIServerAddressTests {
     @Test("an invalid address never reaches a provider, and never falls back")
     func anInvalidAddressNeverFallsBack() throws {
         let error = AIKitError.invalidServerAddress(value: "127.0.0.1:1234", reason: "it names no scheme")
-        // Not eligible on purpose: falling back would hide a misconfigured
-        // entry behind a working one, and the operator would keep an address
-        // that never works.
         #expect(!FallbackEligibility.allows(error))
     }
 
@@ -163,15 +137,6 @@ struct AIServerAddressTests {
             address: try AIServerAddress(validating: "http://127.0.0.1:1234"),
             route: "/v1/chat/completions"
         )
-        // AIKit#18 r4493433754: an error names the injected target, never a
-        // host written into the message.
-        //
-        // And W24 / r4500322517: it names the PLATFORM the request was sent
-        // FROM, because "the server is local" says nothing about which device
-        // asked — *"you can have several mac on the same network or the lms
-        // server running on a gaming computer you gonna use even if shikki is
-        // running on a MacBook Air"*. Without it, two devices failing against
-        // one server produce identical log lines.
         #expect(
             target.description
                 == "devstral-local at http://127.0.0.1:1234/v1/chat/completions, from "
@@ -182,11 +147,6 @@ struct AIServerAddressTests {
 
     @Test("the host platform is a fact about the client, not about the target's identity")
     func theHostPlatformIsNotPartOfIdentity() throws {
-        // Two targets naming the same entry, address and route ARE the same
-        // target. Folding the platform into equality would make a stored
-        // target from one device unequal to the same target on another, and
-        // `AIKitError` is `Equatable` precisely so a test can state which
-        // target an error carries.
         let address = try AIServerAddress(validating: fixtureServerRoot)
         let one = AIRequestTarget(entryID: "e", address: address, route: "/v1/chat/completions")
         let two = AIRequestTarget(entryID: "e", address: address, route: "/v1/chat/completions")

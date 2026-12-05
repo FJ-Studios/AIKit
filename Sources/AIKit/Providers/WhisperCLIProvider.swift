@@ -1,32 +1,8 @@
 import Foundation
 
-// MARK: - The voice contract on the existing request
-//
-// W6 of spec `ai-layer-aikit-core-2026-10-31` (S3.2, BR-AIL-01).
-//
-// A transcription is NOT a new noun. There is no `Transcribing` protocol and no
-// `TranscriptionRequest`: a transcription is an `AIRequest` carrying an audio
-// input, served by an `AIProvider` that advertises `.voiceToText`. That is why
-// the contract lives here as an extension on the request AIKit already has.
-//
-// This part of the file is deliberately OUTSIDE the ShellKit gate below: the
-// Core ML voice path in `CoreMLEngine` is the iOS half of S3.5 and needs the
-// same rule, and ShellKit is macOS-only (BR-AIL-02).
-
 extension AIRequest {
 
     /// The audio this request carries, resolved against what a provider can do.
-    ///
-    /// This is the one place that decides whether a given provider may serve a
-    /// given request's audio, so every voice provider — the whisper.cpp CLI on
-    /// macOS, Core ML on iOS — refuses the same way and for the same reason.
-    ///
-    /// - Parameter capabilities: the serving provider's `AICapabilities`.
-    /// - Returns: the first audio input the request carries.
-    /// - Throws: ``AIKitError/noProviderAvailable(_:)`` with `.voiceToText`
-    ///   when the provider cannot hear at all, and
-    ///   ``AIKitError/requestFailed(_:)`` when the provider can hear but the
-    ///   request carries nothing for it to listen to.
     func audioInput(servedBy capabilities: AICapabilities) throws -> AIInput {
         guard capabilities.contains(.voiceToText) else {
             throw AIKitError.noProviderAvailable(.voiceToText)
@@ -42,82 +18,22 @@ extension AIRequest {
     }
 
     /// Refuses when this request carries audio the provider cannot serve.
-    ///
-    /// The mirror of ``audioInput(servedBy:)`` for a provider that is *not* a
-    /// voice provider. A text or vision model handed a `.wav` would otherwise
-    /// read `messages`, ignore the audio and answer about nothing — a wrong
-    /// answer that looks like a right one. Calling this first turns that into
-    /// a typed refusal.
-    ///
-    /// A request with no audio is served normally, so a text provider pays
-    /// nothing for this guard.
-    ///
-    /// - Parameter capabilities: the serving provider's `AICapabilities`.
-    /// - Throws: ``AIKitError/noProviderAvailable(_:)`` with `.voiceToText`.
     func rejectUnservableAudio(by capabilities: AICapabilities) throws {
         guard inputs.contains(where: { $0.kind == .audio }) else { return }
-        // Derived from the same rule rather than restating it: one capability
-        // decision, two entry points.
         _ = try audioInput(servedBy: capabilities)
     }
 }
 
-// MARK: - Platform gate
-//
-// Mirrors `CLISubprocessProvider` (W1, BR-AIL-02): ShellKit builds on
-// `Foundation.Process`, which the iOS SDK does not have, so the whole provider
-// compiles only where ShellKit can be imported. On iOS the voice capability is
-// served by `CoreMLEngine` instead — which engine serves a task is config at
-// the point of use, never a code branch (BR-AIL-08).
 #if canImport(ShellKit)
 
     import Logging
     import ShellKit
 
-    // MARK: - WhisperCLIProvider
-
-    /// Transcribes the audio an `AIRequest` carries by running whisper.cpp's
-    /// `whisper-cli`, and answers as any other `AIProvider` does.
-    ///
-    /// This is the macOS half of S3.5 and it takes over from shikki's
-    /// `WhisperTranscriber`, which coupled transcription to shikki's own
-    /// vocabulary (`ProviderProfileStore`, `ShikkiDI`) and to fetching the
-    /// audio itself with `yt-dlp`. Here the audio arrives in the request and
-    /// the binary and weights arrive as config, so the provider knows nothing
-    /// about where either came from (BR-AIL-03).
-    ///
-    /// Both paths are config, never a hardcoded location: pass `binaryPath`
-    /// and `weightsPath` explicitly, or fill them from
-    /// ``resolveBinary(searchPaths:)`` and ``resolveWeights(in:preferring:)``.
-    ///
-    /// ## Measured behaviour of the binary
-    ///
-    /// Verified against `whisper-cli` (homebrew `whisper-cpp`) on 2026-10-31,
-    /// because all three facts shape the code below:
-    ///
-    /// - `--output-txt` writes `<--output-file>.txt`, and with no
-    ///   `--output-file` it writes next to the input instead: `a/b.wav` becomes
-    ///   `a/b.wav.txt`, extension **appended**. This provider always passes
-    ///   `--output-file` into a directory the call owns, so the transcript
-    ///   never lands in the caller's folder and a `.txt` left by an earlier
-    ///   run can never be read back as a fresh transcript.
-    /// - Even with `--no-prints`, stdout carries timestamped segments
-    ///   (`[00:00:00.000 --> 00:00:04.380] …`) while the `.txt` carries the
-    ///   clean transcript. The `.txt` is therefore read first and stdout is
-    ///   only a fallback.
-    /// - A file with no speech in it (a 440 Hz tone) exits **0** and writes an
-    ///   **empty** `.txt`. Exit 0 is not proof of a transcript, which is why
-    ///   an empty result throws ``TranscriptionError/emptyTranscript(_:)``
-    ///   instead of being returned as a successful empty answer.
+    /// Transcribes the audio an `AIRequest` carries by running whisper.cpp's `whisper-cli`, and answers as any other
+    /// `AIProvider` does.
     struct WhisperCLIProvider: AIProvider, Sendable {
 
-        // MARK: - Errors
-
         /// Why a transcription could not be produced.
-        ///
-        /// Every case names what was missing or what the binary said. None of
-        /// them is reachable with a transcript in hand, so a caller that gets
-        /// a value back got real text.
         enum TranscriptionError: Error, LocalizedError, Equatable {
             /// `binaryPath` is not an executable file.
             case binaryNotFound(String)
@@ -159,16 +75,12 @@ extension AIRequest {
             }
         }
 
-        // MARK: - AIProvider
-
         let id: String
         let displayName: String
 
         /// Voice, and only voice. A request with no audio is refused by
         /// ``AIRequest/audioInput(servedBy:)``, not served as text.
         let capabilities: AICapabilities = [.voiceToText]
-
-        // MARK: - Configuration
 
         /// Absolute path to `whisper-cli` (or `whisper-cpp`).
         let binaryPath: String
@@ -182,29 +94,10 @@ extension AIRequest {
         /// Hard wall-clock limit for one transcription.
         let timeout: TimeInterval
 
-        // MARK: - Collaborators
-
         private let executor: any ShellExecutorProtocol
         private let logger: Logger
 
-        // MARK: - Init
-
         /// Creates a provider over an installed whisper.cpp.
-        ///
-        /// - Parameters:
-        ///   - id: `AIProvider.id`, stamped onto every response.
-        ///   - displayName: human-readable name.
-        ///   - binaryPath: absolute path to `whisper-cli`. Required rather than
-        ///     resolved here so the model a caller runs is always visible in
-        ///     config instead of decided inside the provider.
-        ///   - weightsPath: absolute path to the GGML weights.
-        ///   - language: BCP-47 code, or `"auto"` for detection.
-        ///   - timeout: wall-clock limit for one run. The default matches
-        ///     shikki's shipped budget: local inference on Apple Silicon, so
-        ///     proportional to audio length rather than to the network.
-        ///   - executor: shell executor; `TimedShellExecutor` drains both pipes
-        ///     and kills on timeout, which a bare `Process` does not.
-        ///   - logger: diagnostic logger.
         init(
             id: String = "whisper-cli",
             displayName: String = "Whisper (whisper.cpp)",
@@ -225,13 +118,7 @@ extension AIRequest {
             self.logger = logger
         }
 
-        // MARK: - Status
-
         /// `.ready` only when both the binary and the weights are on disk.
-        ///
-        /// Reported as `.unavailable` rather than `.error` because nothing is
-        /// broken: whisper.cpp simply is not installed here, and a router
-        /// should move on to the next provider.
         var status: AIProviderStatus {
             get async {
                 let fm = FileManager.default
@@ -243,15 +130,7 @@ extension AIRequest {
             }
         }
 
-        // MARK: - Transcription
-
         /// Transcribes the request's audio input.
-        ///
-        /// - Returns: a response whose `content` is the transcript and whose
-        ///   `providerID` is this provider's `id`.
-        /// - Throws: ``TranscriptionError``, or
-        ///   ``AIKitError/requestFailed(_:)`` when the request carries no
-        ///   audio.
         func complete(request: AIRequest) async throws -> AIResponse {
             let audio = try request.audioInput(servedBy: capabilities)
             let start = ContinuousClock.now
@@ -268,10 +147,6 @@ extension AIRequest {
             let staged = try Self.stage(audio)
             defer { staged.cleanUp() }
 
-            // A directory this call owns, for the transcript to land in.
-            // Without it the binary writes next to the input, which both
-            // litters the caller's folder and leaves a stale `.txt` that a
-            // later run could read back as if it were fresh.
             let scratch = URL(fileURLWithPath: NSTemporaryDirectory())
                 .appendingPathComponent("aikit-whisper-\(UUID().uuidString)", isDirectory: true)
             do {
@@ -317,8 +192,6 @@ extension AIRequest {
             }
 
             guard let transcript = Self.transcript(at: outputStem + ".txt", orStdout: result.stdoutString) else {
-                // Exit 0 with nothing to show for it. Measured on a tone-only
-                // file: the trap this case exists to close.
                 logger.warning(
                     "whisper-cli produced no transcript",
                     metadata: ["provider": "\(id)", "audio": "\(staged.path)"]
@@ -341,21 +214,7 @@ extension AIRequest {
             )
         }
 
-        // MARK: - Argument list
-
         /// The argument list for one transcription.
-        ///
-        /// Exposed so a test asserts the real list the provider runs rather
-        /// than a second copy of it written from the same reasoning.
-        ///
-        /// `--no-prints` silences the progress banner; it does *not* silence
-        /// the timestamped segments on stdout, which is why `--output-txt` is
-        /// the transcript's real home. GPU acceleration is left on: whisper.cpp
-        /// uses Metal by default on Apple Silicon and `--no-gpu` would give
-        /// that up.
-        ///
-        /// - Parameter outputStem: the `--output-file` path, *without* an
-        ///   extension — the binary appends `.txt` itself.
         static func arguments(
             binaryPath: String,
             weights: String,
@@ -374,11 +233,8 @@ extension AIRequest {
             ]
         }
 
-        // MARK: - Reading the result
-
-        /// The transcript, preferring the `.txt` the binary wrote and falling
-        /// back to stdout. `nil` when neither carries a word, which the caller
-        /// turns into ``TranscriptionError/emptyTranscript(_:)``.
+        /// The transcript, preferring the `.txt` the binary wrote and falling back to stdout. `nil` when neither
+        /// carries a word, which the caller turns into ``TranscriptionError/emptyTranscript(_:)``.
         static func transcript(at path: String, orStdout stdout: String) -> String? {
             if let text = try? String(contentsOfFile: path, encoding: .utf8) {
                 let trimmed = text.trimmingCharacters(in: .whitespacesAndNewlines)
@@ -387,8 +243,6 @@ extension AIRequest {
             let trimmedStdout = stdout.trimmingCharacters(in: .whitespacesAndNewlines)
             return trimmedStdout.isEmpty ? nil : trimmedStdout
         }
-
-        // MARK: - Staging the audio
 
         /// An audio file on disk for the binary to read, plus whatever cleanup
         /// putting it there earned.
@@ -409,11 +263,6 @@ extension AIRequest {
         }
 
         /// Resolves an `AIInput` to a readable local path.
-        ///
-        /// A URL input is used where it already lives — a recording can be
-        /// hundreds of megabytes and copying it would double that for nothing.
-        /// A data input has no file behind it, so it is written to a temporary
-        /// one, which `StagedAudio.cleanUp()` removes.
         static func stage(_ audio: AIInput) throws -> StagedAudio {
             switch audio.source {
             case .url(let url):
@@ -442,9 +291,8 @@ extension AIRequest {
             }
         }
 
-        /// Container extension for a data-carried input, from its media type.
-        /// whisper.cpp decodes via miniaudio and reads the container, so this
-        /// only has to be honest, not exhaustive.
+        /// Container extension for a data-carried input, from its media type. whisper.cpp decodes via miniaudio and
+        /// reads the container, so this only has to be honest, not exhaustive.
         static func fileExtension(for mimeType: String?) -> String {
             switch mimeType?.lowercased() {
             case "audio/wav", "audio/x-wav", "audio/wave": "wav"
@@ -456,29 +304,13 @@ extension AIRequest {
             }
         }
 
-        // MARK: - Config resolution
-
         /// The executables this provider can run, newest name first.
-        ///
-        /// The names come from ``HostExecutable`` (W25) rather than being
-        /// spelled here, so the binary vocabulary has one home and a Windows
-        /// host gets the `.exe` suffix it needs.
         static let executables: [HostExecutable] = CLIProviderFamily.whisperCLI.executables
 
         /// Binary names whisper.cpp has shipped under, newest first.
-        ///
-        /// Derived from ``executables``: the file names as this host spells
-        /// them.
         static var binaryNames: [String] { executables.map(\.fileName) }
 
         /// Weights in descending preference.
-        ///
-        /// `large-v3-turbo` leads because it is the accuracy/speed point the
-        /// fleet settled on and the one flsh runs; the smaller models are the
-        /// fallbacks for a machine that cannot hold it. The Flsh voice spec
-        /// (`features/flsh-whisper-e4b-voice-stack.md`, BR-01) names
-        /// whisper-small as the on-device floor and large as the Mac upgrade,
-        /// and this is that order read from the large end.
         static let weightsPreference = [
             "ggml-large-v3-turbo.bin",
             "ggml-large-v3.bin",
@@ -490,12 +322,6 @@ extension AIRequest {
         ]
 
         /// Where whisper.cpp keeps its weights once installed.
-        ///
-        /// Composed component by component (W25), not from a
-        /// `".local/share/whisper-cpp/models"` literal: a string with
-        /// separators in it is a POSIX path pretending to be portable, and it
-        /// is wrong on a Windows host. `URL.appending(path:)` spells no
-        /// separator at all, so the same code is correct everywhere.
         static var defaultWeightsDirectories: [URL] {
             let home = FileManager.default.homeDirectoryForCurrentUser
             return [
@@ -510,18 +336,7 @@ extension AIRequest {
             ]
         }
 
-        /// The first `whisper-cli` on `searchPaths`, or `nil` when whisper.cpp
-        /// is not installed.
-        ///
-        /// Resolution itself lives in ``HostExecutable/resolve(_:in:)`` (W25),
-        /// so this provider and any other CLI provider find a binary the same
-        /// way. Directories are tried in order and each directory is tried
-        /// against every candidate name, so an earlier directory wins over a
-        /// better name in a later one — a PATH is a precedence list.
-        ///
-        /// Returns an optional on purpose: a bare binary name handed to the
-        /// init would fail later as a launch error, where "not installed" is
-        /// the thing the caller actually needs to know.
+        /// The first `whisper-cli` on `searchPaths`, or `nil` when whisper.cpp is not installed.
         static func resolveBinary(
             searchPaths: [String] = Self.pathEntries()
         ) -> String? {
@@ -546,11 +361,6 @@ extension AIRequest {
         }
 
         /// `PATH`, split into directories.
-        ///
-        /// Split on ``SearchPathSeparator/native`` (W25) rather than a `":"`
-        /// literal: Windows separates `PATH` entries with `;`, so the literal
-        /// returned the whole variable as one bogus directory there and every
-        /// binary read as not installed.
         static func pathEntries(
             _ path: String? = ProcessInfo.processInfo.environment["PATH"]
         ) -> [String] {
@@ -562,4 +372,4 @@ extension AIRequest {
         }
     }
 
-#endif  // canImport(ShellKit)
+#endif

@@ -135,8 +135,6 @@ struct MCPEngineTests {
         #expect(emptyResult.text == nil)
     }
 
-    // MARK: - MCPEndPoint
-
     @Test("MCPEndPoint.toolsList is a bodyless GET on /tools/list at the server")
     func endPointToolsList() throws {
         let endpoint = MCPEndPoint.toolsList(server: try MCPServerLocation(validating: fixtureMCPServerRoot))
@@ -151,9 +149,6 @@ struct MCPEngineTests {
 
     @Test("a mounted MCP server keeps its mount path, and the tool routes hang off it")
     func endPointHonoursAMountPath() throws {
-        // An MCP server is addressed WITH its mount (`/mcp`), unlike the four
-        // AI wire families whose routes are absolute. That is why it has its
-        // own validated location type and not `AIServerAddress`.
         let endpoint = MCPEndPoint.toolsList(
             server: try MCPServerLocation(validating: "\(fixtureMCPServerRoot)/mcp")
         )
@@ -167,9 +162,6 @@ struct MCPEngineTests {
             "", "127.0.0.1:9999", "not a url", "ftp://host/mcp",
         ])
     func aBadMCPAddressIsRefused(input: String) throws {
-        // What this replaces defaulted a missing scheme to `http` and a missing
-        // host to `127.0.0.1`, sending the call to the local machine instead of
-        // reporting the mistake.
         #expect(throws: AIKitError.self) { _ = try MCPServerLocation(validating: input) }
     }
 
@@ -204,7 +196,6 @@ struct MCPEngineTests {
         let dtoData = try encoder.encode(MCPCallToolRequest(name: "ocr", arguments: arguments))
         #expect(dtoData == legacyData)
 
-        // And the other way: the legacy bytes decode into the DTO.
         let decoded = try JSONDecoder().decode(MCPCallToolRequest.self, from: legacyData)
         #expect(decoded == MCPCallToolRequest(name: "ocr", arguments: arguments))
     }

@@ -3,62 +3,11 @@ import Testing
 
 @testable import AIKit
 
-// MARK: - FixturePinTests
-//
-// T-AIL-49, W24 of spec ai-layer-aikit-core-2026-10-31.
-//
-// TWO RULES, one file, because they are halves of one claim: that every byte a
-// test feeds a decoder is either MINTED from the type that reads it, or is
-// declared evidence that something outside this repo really sent.
-//
-//   1. A captured server reply is PINNED to its model both ways — decode,
-//      encode, decode, and the two models are equal.
-//   2. No other raw JSON literal exists in `Tests/` without a declaration
-//      naming its kind and saying why it cannot be minted.
-//
-// WHY. The operator asked the same question on nine separate payloads in one
-// review (AIKit#18 r4500530906, r4500580810, r4500583527, r4500589635,
-// r4500592040, r4500592399, r4500592834, r4500593486, r4500599462): *"it's
-// normal it doesn't use typed model with mock data for this?"* The answer was
-// no, and the cost is specific rather than aesthetic. A hand-written payload
-// and the DTO that decodes it are two independent statements of one wire
-// shape. When the shape moved, only the DTO was edited: the payload kept its
-// old key, `JSONDecoder` ignored it, the field decoded to nil, the optional
-// swallowed it, and the test went on passing. A MINTED payload has one
-// statement — the DTO — so the same move is a compile error in the fixture.
-//
-// WHY A CAPTURED REPLY STAYS RAW. It is the only thing in the suite that is
-// evidence rather than construction: it is what the operator's LM Studio
-// actually sent, including the keys AIKit does not read. Minting it would make
-// it a restatement of AIKit's beliefs about the server, which is precisely what
-// it exists to check. So it stays verbatim, and the pin below is what keeps it
-// honest: if a DTO stops reading a field the capture carries, the round trip
-// stops being equal.
-//
-// WHY A DECLARATION AND NOT A FILE-LEVEL OPT-OUT. A declaration carries a KIND
-// and a REASON and a COUNT, so widening the rule is an edit a reviewer sees in
-// the diff; a bare file-level exemption is one nobody reads again.
-//
-// The scanner itself is `NoLocalhostFallbackRatchetTests`'s, reused rather than
-// copied: W21's rule and W24's rule disagreeing about what a comment or a
-// literal is would be two enforcers of one idea, which is the defect BR-EC-02
-// names.
-
 @Suite("FixturePinTests — a captured reply is pinned to its typed model")
 struct FixturePinTests {
 
-    // MARK: - T-AIL-49, first half: the pin
-
     @Test("every captured reply round trips through its typed model", arguments: wireFamilyFixtures)
     func everyCapturedReplyRoundTrips(fixture: WireFamilyFixture) throws {
-        // Decode → encode → decode. The second model must equal the first.
-        //
-        // What equality alone does NOT catch, and why each arm below also
-        // asserts VALUES: a DTO that declares a field under the WRONG wire key
-        // decodes to nil from the capture, re-encodes as absent, and decodes
-        // to nil again — equal, and so invisible to the round trip. The text,
-        // the model that answered and both token counts are read from the
-        // capture, so a mis-keyed `prompt_tokens` fails here.
         switch fixture.family {
         case .openAIChat:
             let model = try pinned(ChatCompletionResponseDTO.self, fixture.reply)
@@ -98,10 +47,6 @@ struct FixturePinTests {
 
     @Test("a captured stream's events pin to their models too", arguments: wireFamilyFixtures)
     func everyCapturedStreamEventRoundTrips(fixture: WireFamilyFixture) throws {
-        // The same rule for the streams. Every `data:` payload in a captured
-        // stream is decoded, re-encoded and decoded again, and the two event
-        // models must agree. A chunk DTO that loses a key loses the delta with
-        // it, and a lost delta reads as a short answer rather than as a defect.
         var pinnedEvents = 0
         for line in fixture.sseLines {
             guard let payload = Self.ssePayload(of: line), payload != "[DONE]" else { continue }
@@ -115,25 +60,11 @@ struct FixturePinTests {
             }
             pinnedEvents += 1
         }
-        // The silent fail this closes: a `data:` prefix that stopped matching
-        // would pin NOTHING and pass. Every captured stream carries at least
-        // the two text deltas plus a terminating event.
         #expect(pinnedEvents >= 3, "only \(pinnedEvents) events pinned for \(fixture.family.rawValue)")
     }
 
-    // MARK: - The minting layer is verified against the production decoder
-
     @Test("a minted reply reads back as the answer it was minted with", arguments: wireFamilyFixtures)
     func aMintedReplyIsReadByTheRealCodec(fixture: WireFamilyFixture) throws {
-        // BR-EC-02: the generator and the enforcer share one code path, and
-        // that agreement is ASSERTED rather than assumed because both were
-        // "written from the same spec".
-        //
-        // Without this test, a `mintReply` that wrote a key no codec reads
-        // would leave every minted-fixture test asserting against a payload
-        // the production path cannot parse — and they would still fail in the
-        // same way for every family, which reads like one bug in the codecs
-        // rather than one bug in the fixtures.
         let context = try makeFixtureContext(family: fixture.family, route: fixture.route)
         let minted = try mintReply(family: fixture.family)
 
@@ -147,10 +78,6 @@ struct FixturePinTests {
 
     @Test("a minted error envelope is read by the real error decoder", arguments: wireFamilyFixtures)
     func aMintedErrorEnvelopeIsReadByTheRealDecoder(fixture: WireFamilyFixture) throws {
-        // `FixtureWireError` is the one minting helper with no production
-        // counterpart — AIKit reads an error body and never writes one — so it
-        // is proved the only way that settles it: the production decoder reads
-        // what it writes, in both forms the servers send.
         let context = try makeFixtureContext(family: fixture.family, route: fixture.route)
 
         for body in [try mintErrorReply("minted refusal"), try mintBareErrorReply("minted refusal")] {
@@ -163,11 +90,6 @@ struct FixturePinTests {
 
     @Test("a minted empty reply is the typed empty-reply error, not a decode failure", arguments: wireFamilyFixtures)
     func aMintedEmptyReplyIsTyped(fixture: WireFamilyFixture) throws {
-        // The distinction that matters to a fallback chain: a 2xx with no text
-        // is `.emptyReply` (the server answered), where a payload the codec
-        // cannot read at all is `.replyUndecodable`. A minted empty reply that
-        // came out malformed would land in the second and the difference would
-        // go untested.
         let context = try makeFixtureContext(family: fixture.family, route: fixture.route)
         let empty = try mintEmptyReply(family: fixture.family)
 
@@ -178,9 +100,6 @@ struct FixturePinTests {
 
     @Test("a minted reply is not mistakeable for a captured one")
     func mintedAndCapturedAreToldApart() throws {
-        // The fixtures answer different words on purpose. When an assertion
-        // fails, which KIND of fixture it was reading is the first thing worth
-        // knowing, and "pong" vs "minted pong" says it without a stack trace.
         #expect(fakeReplyText != "pong")
         #expect(fakeReplyModel != capturedModel)
         for fixture in wireFamilyFixtures {
@@ -195,21 +114,11 @@ struct FixturePinTests {
             AIProviderFamily.cliSubprocess, .mlxInProcess, .coreML,
         ])
     func aLocalFamilyCannotBeMinted(family: AIProviderFamily) {
-        // Minting is a WIRE concern. A local family has no reply envelope, so
-        // asking for one is a typed refusal rather than an empty string that
-        // would reach a decoder and fail there instead.
         #expect(throws: AIKitError.self) { _ = try mintReply(family: family) }
         #expect(throws: AIKitError.self) { _ = try mintEmptyReply(family: family) }
     }
 
-    // MARK: - Pinning
-
-    /// Decodes `json`, encodes the result, decodes that, and asserts the two
-    /// models are equal — returning the first.
-    ///
-    /// `Equatable` is the whole requirement on `T`: the pin is that a model
-    /// survives its own wire form. The DTOs gained `Encodable` in W24 for this
-    /// and for minting; AIKit itself never encodes a reply.
+    /// Decodes `json`, encodes the result, decodes that, and asserts the two models are equal — returning the first.
     private func pinned<T: Codable & Equatable>(_ type: T.Type, _ json: String) throws -> T {
         let decoder = JSONDecoder()
         let first = try decoder.decode(T.self, from: Data(json.utf8))
@@ -233,12 +142,8 @@ struct FixturePinTests {
     }
 }
 
-// MARK: - The raw-literal ratchet
-
 @Suite("FixturePinTests — no raw JSON payload outside what is declared")
 struct FixtureLiteralRatchetTests {
-
-    // MARK: - T-AIL-49, second half
 
     @Test("every raw JSON literal in Tests is declared evidence")
     func noUndeclaredJSONLiteral() throws {
@@ -275,9 +180,6 @@ struct FixtureLiteralRatchetTests {
             """
         )
 
-        // The counts, each direction. Growing one needs a deliberate edit a
-        // reviewer sees; shrinking one without lowering it leaves a baseline
-        // that no longer describes the tree.
         for declared in DeclaredEvidence.files {
             let found = counted[declared.path] ?? 0
             #expect(
@@ -293,12 +195,8 @@ struct FixtureLiteralRatchetTests {
         }
     }
 
-    // MARK: - The detector is verified, not assumed (BR-EC-02)
-
     @Test("the JSON detector recognises a payload, and leaves ordinary text alone")
     func theJSONDetectorStillWorks() {
-        // A ratchet that has stopped matching passes forever. These are the
-        // shapes W24 removed, and the shapes it must not flag.
         let payloads = [
             #"{"id":"x","choices":[]}"#,
             #"{ "kind": "audio", "source": { } }"#,
@@ -317,9 +215,6 @@ struct FixtureLiteralRatchetTests {
             #"let a = "hello world""#,
             #"let a = "/v1/chat/completions""#,
             #"let a = "data: [DONE]""#,
-            // A brace that is not JSON: `JSONFragment` must refuse this, and a
-            // rule that demanded a typed model for it would be demanding an
-            // encoder for something no encoder can produce.
             #"let a = "{not json""#,
         ]
         for line in notPayloads {
@@ -332,20 +227,10 @@ struct FixtureLiteralRatchetTests {
 
     @Test("the detector reads raw and interpolated literals, which is how a payload hides")
     func theDetectorReadsEveryLiteralSpelling() {
-        // Three spellings, each of which used to escape a naive scan:
-        //   * a raw literal, where nothing is escaped;
-        //   * an escaped literal, where `\"` must become `"` before a JSON
-        //     parser will take it;
-        //   * an INTERPOLATED payload, which carries `\(` — not a legal JSON
-        //     escape — so a scanner that did not substitute it would hand
-        //     `JSONSerialization` something invalid, get nil, and let a
-        //     hand-written payload through.
         #expect(!Self.jsonLiterals(in: ##"let a = #"{"id":"x"}"#"##).isEmpty)
         #expect(!Self.jsonLiterals(in: #"let a = "{\"id\":\"x\"}""#).isEmpty)
         #expect(!Self.jsonLiterals(in: #"let a = "{\"model\":\"\(name)\"}""#).isEmpty)
 
-        // And a comment is not code: a documented payload must not be counted
-        // as a use of one, or the explanation would have to leave the repo.
         let commented = NoLocalhostFallbackRatchetTests.codeOnly(
             "// the old fixture was \"\"\"{\"id\":\"x\"}\"\"\"\nlet a = 1")
         #expect(Self.jsonLiterals(in: commented).isEmpty)
@@ -365,8 +250,6 @@ struct FixtureLiteralRatchetTests {
 
     @Test("every declared kind is used, so the taxonomy describes the tree")
     func everyKindIsUsed() {
-        // A kind nobody claims is a category that was argued for and never
-        // needed. Either a file uses it or it should not be in the enum.
         let used = Set(DeclaredEvidence.files.map(\.kind))
         for kind in DeclaredEvidence.Kind.allCases {
             #expect(used.contains(kind), "no file declares \(kind.rawValue) — drop the case or use it")
@@ -375,17 +258,11 @@ struct FixtureLiteralRatchetTests {
 
     @Test("the scan actually read the Tests tree")
     func theScanFoundFiles() throws {
-        // The silent fail this closes: a wrong root makes the rule pass on an
-        // empty file list, and the scope reports green having inspected
-        // nothing. The floor is well under the real count at W24 so a deleted
-        // file never turns this red for the wrong reason.
         let files = try NoLocalhostFallbackRatchetTests.swiftFiles(
             under: NoLocalhostFallbackRatchetTests.testsRoot)
         #expect(files.count >= 40, "only \(files.count) Swift files found under Tests/")
         #expect(files.contains { $0.lastPathComponent == "WireFixtures.swift" })
     }
-
-    // MARK: - The JSON rule
 
     /// `file` with every comment replaced by spaces, so a rule reads code only
     /// and a documented pattern is not counted as a use of it.
@@ -394,11 +271,6 @@ struct FixtureLiteralRatchetTests {
     }
 
     /// Every string literal in `code` whose content is a JSON object or array.
-    ///
-    /// "Parses as JSON" rather than "looks like JSON". A brace is not a
-    /// payload, and `"{not json"` — the fixture for a decoder's refusal, which
-    /// is NOT valid JSON — must not be counted, or the rule would demand a
-    /// typed model for something no encoder can emit.
     static func jsonLiterals(in code: String) -> [NoLocalhostFallbackRatchetTests.Hit] {
         NoLocalhostFallbackRatchetTests.stringLiterals(in: code).filter { hit in
             let text = hit.text.trimmingCharacters(in: .whitespacesAndNewlines)
@@ -411,35 +283,24 @@ struct FixtureLiteralRatchetTests {
     }
 }
 
-// MARK: - DeclaredEvidence
-
-/// The raw JSON literals `Tests/` is allowed to hold, and why each one cannot
-/// be minted.
-///
-/// Five kinds, and the reason they are a closed set: a payload stays raw only
-/// when the CURRENT typed model cannot produce it. Anything else is a payload
-/// today's model can mint, and must.
+/// The raw JSON literals `Tests/` is allowed to hold, and why each one cannot be minted.
 enum DeclaredEvidence {
 
     enum Kind: String, CaseIterable {
         /// Bytes a real server sent, kept verbatim and pinned by
         /// `FixturePinTests.everyCapturedReplyRoundTrips`.
         case capturedReply
-        /// Bytes an older shape of the type wrote, kept so a stored payload
-        /// still decodes. Minting it with today's encoder would write today's
-        /// shape and test nothing.
+        /// Bytes an older shape of the type wrote, kept so a stored payload still decodes. Minting it with today's
+        /// encoder would write today's shape and test nothing.
         case legacyPayload
         /// Bytes that are deliberately wrong, so a decoder's refusal can be
         /// asserted. A typed encoder cannot produce them.
         case malformedPayload
-        /// A JSON *value* that a typed model carries as a `String` by design —
-        /// a tool's JSON Schema, a tool call's `arguments`, an accepted call's
-        /// empty body. AIKit does not model these on purpose, so there is
-        /// nothing to mint them from.
+        /// A JSON *value* that a typed model carries as a `String` by design — a tool's JSON Schema, a tool call's
+        /// `arguments`, an accepted call's empty body.
         case opaqueValue
-        /// Another tool's wire or file format, which AIKit reads with a
-        /// scanner or a `JSONSerialization` walk rather than with a `Codable`
-        /// DTO. There is no typed model, and inventing one is its own wave.
+        /// Another tool's wire or file format, which AIKit reads with a scanner or a `JSONSerialization` walk rather
+        /// than with a `Codable` DTO. There is no typed model, and inventing one is its own wave.
         case foreignProtocol
     }
 

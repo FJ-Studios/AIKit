@@ -49,7 +49,6 @@ struct MLXEngineSmokeTest {
 
             let provider = try await engine.loadModel(descriptor)
 
-            // Provider id must be "mlx/<modelId>" — proves MLX routing, not fallback.
             #expect(
                 provider.id.hasPrefix("mlx/"),
                 "Expected provider id to start with 'mlx/' but got '\(provider.id)'")
@@ -89,7 +88,6 @@ struct MLXEngineSmokeTest {
             let descriptor = smallLLMDescriptor()
             let mlxProvider = try await engine.loadModel(descriptor)
 
-            // A cloud fallback that also advertises synthesis (should NOT be picked).
             let cloudFallback = MockAIProvider(
                 id: "cloud/gpt-4o",
                 capabilities: [.textGeneration, .synthesis]
@@ -97,7 +95,6 @@ struct MLXEngineSmokeTest {
 
             let router = ProviderRouter(providers: [cloudFallback, mlxProvider])
 
-            // Request with model.provider == "mlx" triggers the synthesis fast-path.
             let request = AIRequest(
                 messages: [AIMessage(role: .user, content: "ping")],
                 model: descriptor.id
@@ -118,8 +115,6 @@ struct MLXEngineSmokeTest {
         func detectCapabilitiesIncludesSynthesis() throws {
             let engine = MLXEngine(serverAddress: try makeFixtureMLXAddress())
             let caps = engine.detectCapabilities()
-            // synthesis is advertised when python3 is available on arm64.
-            // If python3 is absent in the test sandbox we accept the result gracefully.
             if ShellRunner.commandExists("python3") {
                 #expect(caps.contains(.synthesis))
                 #expect(caps.contains(.textGeneration))
