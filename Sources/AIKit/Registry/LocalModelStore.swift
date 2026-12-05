@@ -83,7 +83,6 @@ public final class LocalModelStore: Sendable {
         try writes.withLock { _ in
             var models = try loadManifest()
 
-            // Replace if already present
             models.removeAll { $0.descriptor.id == descriptor.id }
 
             let sizeOnDisk = fileSizeAt(path)
