@@ -32,13 +32,6 @@ struct WireReplyContext: Sendable, Equatable {
     let latencyMs: Int
 }
 
-/// An endpoint whose body is built from a typed value, so that encoding it can FAIL and be reported.
-protocol WireEndPoint: EndPoint {
-    /// The request body as a JSON object; nil for a call that has none.
-    /// - Throws: An encoding error when the body cannot be serialised.
-    func bodyObject() throws -> [String: Any]?
-}
-
 /// Translates ``AIRequest`` onto one family's wire, and the reply back.
 protocol WireCodec: Sendable {
 
@@ -111,16 +104,15 @@ extension WireCodec {
         }
     }
 
-    /// Returns `endpoint` once its body has been proved to encode.
-    func proved(_ endpoint: some WireEndPoint) throws(AIKitError) -> any EndPoint {
+    /// Seals `route`, so its body is encoded here, once, or the request is refused.
+    func proved(_ route: some WireEndPoint) throws(AIKitError) -> any EndPoint {
         do {
-            _ = try endpoint.bodyObject()
+            return try route.sealed()
         } catch {
             throw .requestFailed(
                 "The \(family.displayName) request body could not be encoded, so nothing was sent: \(error)"
             )
         }
-        return endpoint
     }
 
     /// The text payload of an SSE line, or nil when the line is not one.

@@ -92,17 +92,14 @@
 
         @Test("Config parses from a TOML-shaped dictionary with all fields")
         func parsesConfigFromDictionary() throws {
-            let dict: [String: Any] = [
-                "kind": "cli-subprocess",
-                "binary": "codex",
-                "args_template": ["exec", "--model", "{model}", "{prompt}"],
-                "default_model": "gpt-5",
-                "model_aliases": [
-                    "fast": "gpt-5-mini",
-                    "smart": "gpt-5",
-                ],
-                "env": ["CODEX_HOME": "/tmp/codex"],
-                "cwd": "/workspace",
+            let dict: [String: JSONValue] = [
+                "kind": .string("cli-subprocess"),
+                "binary": .string("codex"),
+                "args_template": .array([.string("exec"), .string("--model"), .string("{model}"), .string("{prompt}")]),
+                "default_model": .string("gpt-5"),
+                "model_aliases": .object(["fast": .string("gpt-5-mini"), "smart": .string("gpt-5")]),
+                "env": .object(["CODEX_HOME": .string("/tmp/codex")]),
+                "cwd": .string("/workspace"),
             ]
 
             let config = try CLISubprocessProviderConfig(dictionary: dict)
@@ -117,11 +114,11 @@
 
         @Test("Config parsing rejects a wrong `kind` value with typed error")
         func rejectsWrongKind() {
-            let dict: [String: Any] = [
-                "kind": "openai-compatible",
-                "binary": "claude",
-                "args_template": ["-p", "{prompt}"],
-                "default_model": "sonnet",
+            let dict: [String: JSONValue] = [
+                "kind": .string("openai-compatible"),
+                "binary": .string("claude"),
+                "args_template": .array([.string("-p"), .string("{prompt}")]),
+                "default_model": .string("sonnet"),
             ]
             do {
                 _ = try CLISubprocessProviderConfig(dictionary: dict)
@@ -135,10 +132,10 @@
 
         @Test("Config parsing rejects a missing `binary` with typed error")
         func rejectsMissingBinary() {
-            let dict: [String: Any] = [
-                "kind": "cli-subprocess",
-                "args_template": ["-p", "{prompt}"],
-                "default_model": "sonnet",
+            let dict: [String: JSONValue] = [
+                "kind": .string("cli-subprocess"),
+                "args_template": .array([.string("-p"), .string("{prompt}")]),
+                "default_model": .string("sonnet"),
             ]
             do {
                 _ = try CLISubprocessProviderConfig(dictionary: dict)
@@ -152,11 +149,11 @@
 
         @Test("Config parsing rejects an empty binary with typed error")
         func rejectsEmptyBinary() {
-            let dict: [String: Any] = [
-                "kind": "cli-subprocess",
-                "binary": "",
-                "args_template": ["-p", "{prompt}"],
-                "default_model": "sonnet",
+            let dict: [String: JSONValue] = [
+                "kind": .string("cli-subprocess"),
+                "binary": .string(""),
+                "args_template": .array([.string("-p"), .string("{prompt}")]),
+                "default_model": .string("sonnet"),
             ]
             do {
                 _ = try CLISubprocessProviderConfig(dictionary: dict)
@@ -170,10 +167,10 @@
 
         @Test("Config parsing rejects a missing `default_model` with typed error")
         func rejectsMissingDefaultModel() {
-            let dict: [String: Any] = [
-                "kind": "cli-subprocess",
-                "binary": "claude",
-                "args_template": ["-p", "{prompt}"],
+            let dict: [String: JSONValue] = [
+                "kind": .string("cli-subprocess"),
+                "binary": .string("claude"),
+                "args_template": .array([.string("-p"), .string("{prompt}")]),
             ]
             do {
                 _ = try CLISubprocessProviderConfig(dictionary: dict)
@@ -187,11 +184,11 @@
 
         @Test("Config parsing accepts a missing `model_aliases` and yields an empty map")
         func modelAliasesDefaultsToEmpty() throws {
-            let dict: [String: Any] = [
-                "kind": "cli-subprocess",
-                "binary": "claude",
-                "args_template": ["-p", "{prompt}"],
-                "default_model": "claude-sonnet-4-6",
+            let dict: [String: JSONValue] = [
+                "kind": .string("cli-subprocess"),
+                "binary": .string("claude"),
+                "args_template": .array([.string("-p"), .string("{prompt}")]),
+                "default_model": .string("claude-sonnet-4-6"),
             ]
             let config = try CLISubprocessProviderConfig(dictionary: dict)
             #expect(config.modelAliases == ModelAliasMap([:]))

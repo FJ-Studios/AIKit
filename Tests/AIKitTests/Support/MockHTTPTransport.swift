@@ -68,10 +68,10 @@ final class MockHTTPTransport: AIHTTPTransport, Sendable {
     /// The first request sent, for a test that only sends one.
     var sentRequest: URLRequest? { sentRequests.first }
 
-    /// The JSON body of the first request sent, as a dictionary.
-    func sentBodyObject() throws -> [String: Any]? {
+    /// The JSON body of the first request sent.
+    func sentBodyObject() throws -> JSONValue? {
         guard let data = sentRequests.first?.httpBody else { return nil }
-        return try JSONSerialization.jsonObject(with: data) as? [String: Any]
+        return try JSONValue(wire: data)
     }
 
     /// Answers `send` with this JSON text and a 200.

@@ -327,10 +327,10 @@ func makeFixtureContext(
     )
 }
 
-/// The JSON body of a request, as a dictionary.
-func fixtureBodyObject(_ request: URLRequest) throws -> [String: Any] {
+/// The JSON body of a request.
+func fixtureBodyObject(_ request: URLRequest) throws -> JSONValue {
     let data = try #require(request.httpBody)
-    return try #require(JSONSerialization.jsonObject(with: data) as? [String: Any])
+    return try JSONValue(wire: data)
 }
 
 /// Every chunk a codec reads out of a captured stream.

@@ -1,5 +1,6 @@
 #if canImport(ShellKit)
 
+    import CoreKit
     import Foundation
 
     /// Parsed configuration for a `kind = "cli-subprocess"` provider entry.
@@ -54,20 +55,20 @@
             self.cwd = cwd
         }
 
-        /// Parse a TOML-shaped dictionary (as produced by TOMLKit / JSONSerialization).
-        init(dictionary: [String: Any]) throws {
-            if let kind = dictionary["kind"] as? String,
+        /// Parse a TOML-shaped table.
+        init(dictionary: [String: JSONValue]) throws {
+            if case .string(let kind) = dictionary["kind"],
                 AIProviderFamily(kind: kind) != .cliSubprocess {
                 throw ConfigError.wrongKind(kind)
             }
 
-            guard let binary = dictionary["binary"] as? String, !binary.isEmpty else {
+            guard case .string(let binary) = dictionary["binary"], !binary.isEmpty else {
                 throw ConfigError.missingField("binary")
             }
 
             let argsTemplate = try Self.optional([String].self, "args_template", in: dictionary) ?? []
 
-            guard let defaultModel = dictionary["default_model"] as? String, !defaultModel.isEmpty else {
+            guard case .string(let defaultModel) = dictionary["default_model"], !defaultModel.isEmpty else {
                 throw ConfigError.missingField("default_model")
             }
 
@@ -110,10 +111,18 @@
         }
 
         /// The value at `key`, nil when absent, and a typed error when it has another shape.
-        private static func optional<T>(_ type: T.Type, _ key: String, in dictionary: [String: Any]) throws -> T? {
+        private static func optional<T: Decodable>(
+            _ type: T.Type,
+            _ key: String,
+            in dictionary: [String: JSONValue]
+        ) throws -> T? {
             guard let raw = dictionary[key] else { return nil }
-            guard let value = raw as? T else { throw ConfigError.invalidField(key) }
-            return value
+            let codec = JSONCodec()
+            do {
+                return try codec.decode(T.self, from: codec.encode(raw))
+            } catch {
+                throw ConfigError.invalidField(key)
+            }
         }
     }
 

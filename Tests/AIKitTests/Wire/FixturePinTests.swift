@@ -275,11 +275,14 @@ struct FixtureLiteralRatchetTests {
     static func jsonLiterals(in code: String) -> [NoLocalhostFallbackRatchetTests.Hit] {
         NoLocalhostFallbackRatchetTests.stringLiterals(in: code).filter { hit in
             let text = hit.text.trimmingCharacters(in: .whitespacesAndNewlines)
-            guard text.hasPrefix("{") || text.hasPrefix("["),
-                let data = text.data(using: .utf8),
-                let value = try? JSONSerialization.jsonObject(with: data, options: [.fragmentsAllowed])
-            else { return false }
-            return value is [String: Any] || value is [Any]
+            guard text.hasPrefix("{") || text.hasPrefix("[") else { return false }
+            do {
+                let value = try JSONValue(parsingJSON: text)
+                return value.object != nil || value.array != nil
+            } catch {
+                // Text that does not parse is not a JSON literal, which is the whole question.
+                return false
+            }
         }
     }
 }
@@ -300,7 +303,7 @@ enum DeclaredEvidence {
         /// A JSON *value* that a typed model carries as a `String` by design — a tool's JSON Schema, a tool call's
         /// `arguments`, an accepted call's empty body.
         case opaqueValue
-        /// Another tool's wire or file format, which AIKit reads with a scanner or a `JSONSerialization` walk rather
+        /// Another tool's wire or file format, which AIKit reads with a scanner or an untyped walk rather
         /// than with a `Codable` DTO. There is no typed model, and inventing one is its own wave.
         case foreignProtocol
     }
@@ -405,7 +408,7 @@ enum DeclaredEvidence {
             count: 9,
             reason: """
                 Claude Code's own `--output-format stream-json` frames. `ClaudeCodeStreamJSONParser` \
-                reads them with a `JSONSerialization` walk and a private envelope that decodes \
+                reads them with an untyped walk and a private envelope that decodes \
                 only `type`, so there is no `Codable` DTO to mint from. Giving this protocol one \
                 is its own wave, and W27 is about to make the CLI parsers internal.
                 """

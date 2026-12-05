@@ -1,3 +1,4 @@
+import CoreKit
 import Foundation
 import Logging
 import NetKit
@@ -41,7 +42,7 @@ final class MCPEngine: RuntimeEngine, Sendable {
     /// Discover tools from the MCP server.
     func discoverTools() async throws -> [MCPTool] {
         let response: MCPToolsListResponse = try await networkService.sendRequest(
-            endpoint: MCPEndPoint.toolsList(server: try server())
+            endpoint: MCPEndPoint.toolsList(server: try server()).sealed()
         )
         return response.tools
     }
@@ -49,7 +50,7 @@ final class MCPEngine: RuntimeEngine, Sendable {
     /// Call an MCP tool by name with arguments.
     func callTool(name: String, arguments: [String: String]) async throws -> MCPToolResult {
         try await networkService.sendRequest(
-            endpoint: MCPEndPoint.callTool(server: try server(), name: name, arguments: arguments)
+            endpoint: MCPEndPoint.callTool(server: try server(), name: name, arguments: arguments).sealed()
         )
     }
 
@@ -192,7 +193,7 @@ struct MCPServerLocation: Sendable, Equatable {
 
 /// Every call this engine makes to an MCP server, one case each — the same shape as NetKit's `UmamiEndPoint`: the
 /// server travels with the case, so the endpoint holds no state.
-enum MCPEndPoint: EndPoint {
+enum MCPEndPoint: WireEndPoint {
     /// `GET /tools/list` — discover the tools a server exposes.
     case toolsList(server: MCPServerLocation)
     /// `POST /tools/call` — run one tool with string arguments.
@@ -228,20 +229,14 @@ enum MCPEndPoint: EndPoint {
     }
 
     var header: [String: String]? { ["Content-Type": "application/json"] }
-    var queryParams: [String: Any]? { nil }
 
-    var body: [String: Any]? {
-        (try? bodyObject())
-    }
-
-    /// The request body as a JSON object; nil for a call that has none.
-    func bodyObject() throws -> [String: Any]? {
+    /// The request body; nil for a call that has none.
+    func wireBody() throws -> [String: JSONValue]? {
         switch self {
         case .toolsList:
             return nil
         case .callTool(_, let name, let arguments):
-            return try encodeWireJSONObject(
-                MCPCallToolRequest(name: name, arguments: arguments), label: "MCPCallToolRequest")
+            return try encodeWireBody(MCPCallToolRequest(name: name, arguments: arguments))
         }
     }
 }

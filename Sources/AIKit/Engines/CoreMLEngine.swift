@@ -376,13 +376,13 @@
                 throw AIKitError.requestFailed("The loaded Core ML model declares no inputs")
             }
 
-            var features: [String: Any] = [:]
+            var features: [String: MLFeatureValue] = [:]
             var decoded: [Float]?
 
             for (name, description) in inputs {
                 switch description.type {
                 case .string:
-                    features[name] = audioURL.path
+                    features[name] = MLFeatureValue(string: audioURL.path)
 
                 case .multiArray:
                     guard let constraint = description.multiArrayConstraint,
@@ -392,13 +392,14 @@
                     }
                     let audio = try decoded ?? samples(at: audioURL)
                     decoded = audio
-                    features[name] = try Self.multiArray(
+                    let array = try Self.multiArray(
                         from: audio,
                         window: window,
                         shape: constraint.shape,
                         dataType: constraint.dataType,
                         feature: name
                     )
+                    features[name] = MLFeatureValue(multiArray: array)
 
                 default:
                     throw Self.cannotFill(name, description)

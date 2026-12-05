@@ -1,3 +1,4 @@
+import CoreKit
 import Foundation
 import NetKit
 
@@ -83,23 +84,17 @@ enum LMStudioEndPoint: WireEndPoint {
         return headers
     }
 
-    var queryParams: [String: Any]? { nil }
-
-    var body: [String: Any]? {
-        try? bodyObject()
-    }
-
     /// - Throws: An encoding error when the body cannot be serialised.
-    func bodyObject() throws -> [String: Any]? {
+    func wireBody() throws -> [String: JSONValue]? {
         switch self {
         case .chat(_, _, let body):
-            return try encodeWireJSONObject(body, label: "LMStudioNativeRequest")
+            return try encodeWireBody(body)
         case .loadModel(_, _, let body):
-            return try encodeWireJSONObject(body, label: "LMStudioModelLoadRequest")
+            return try encodeWireBody(body)
         case .unloadModel(_, _, let body):
-            return try encodeWireJSONObject(body, label: "LMStudioModelUnloadRequest")
+            return try encodeWireBody(body)
         case .downloadModel(_, _, let body):
-            return try encodeWireJSONObject(body, label: "LMStudioModelDownloadRequest")
+            return try encodeWireBody(body)
         case .models, .downloadStatus:
             return nil
         }

@@ -56,15 +56,15 @@ struct LMStudioProviderTests {
         #expect(request.allHTTPHeaderFields?["Authorization"] == nil, "a local server takes no bearer token")
 
         let body = try #require(try network.sentBodyObject())
-        #expect(body["model"] as? String == "qwen-2.5-coder")
-        #expect(body["stream"] as? Bool == false)
-        #expect(body["temperature"] as? Double == 0.7)
-        #expect(body["max_tokens"] as? Int == -1)
+        #expect(body["model"]?.string == "qwen-2.5-coder")
+        #expect(body["stream"]?.bool == false)
+        #expect(body["temperature"]?.double == 0.7)
+        #expect(body["max_tokens"]?.int == -1)
 
-        let messages = body["messages"] as? [[String: String]]
+        let messages = body["messages"]?.array
         #expect(messages?.count == 1)
-        #expect(messages?.first?["role"] == "user")
-        #expect(messages?.first?["content"] == "Hello, world!")
+        #expect(messages?.first?["role"]?.string == "user")
+        #expect(messages?.first?["content"]?.string == "Hello, world!")
     }
 
     @Test("the caller's timeout rides on the request, capped by the provider's own")
@@ -109,8 +109,8 @@ struct LMStudioProviderTests {
                 responseFormat: nil
             )
         )
-        #expect(try production.createRequest(endPoint: endpoint).timeoutInterval == 300)
-        #expect(try NetworkService().createRequest(endPoint: endpoint).timeoutInterval == 60)
+        #expect(try production.createRequest(endPoint: endpoint.sealed()).timeoutInterval == 300)
+        #expect(try NetworkService().createRequest(endPoint: endpoint.sealed()).timeoutInterval == 60)
     }
 
     @Test("an injected transport is used as it was given")
@@ -425,9 +425,9 @@ struct LMStudioModelManagementTests {
         #expect(request.url?.absoluteString == "\(fixtureServerRoot)/api/v1/models/load")
         #expect(request.httpMethod == "POST")
         let body = try #require(try network.sentBodyObject())
-        #expect(body["model"] as? String == "devstral")
-        #expect(body["context_length"] as? Int == 8192)
-        #expect(body["ttl"] as? Int == 600)
+        #expect(body["model"]?.string == "devstral")
+        #expect(body["context_length"]?.int == 8192)
+        #expect(body["ttl"]?.int == 600)
     }
 
     @Test("load omits the options the caller did not give")
@@ -452,7 +452,7 @@ struct LMStudioModelManagementTests {
         try await provider.unload(model: "devstral")
 
         #expect(network.sentRequest?.url?.absoluteString == "\(fixtureServerRoot)/api/v1/models/unload")
-        #expect(try network.sentBodyObject()?["model"] as? String == "devstral")
+        #expect(try network.sentBodyObject()?["model"]?.string == "devstral")
     }
 
     @Test("a management call that is refused throws, naming the status and the route")

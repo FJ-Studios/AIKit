@@ -321,7 +321,7 @@ struct HTTPAIProviderFamilyTests {
         )
         let response = try await provider.complete(request: makeFixtureRequest())
         let body = try fixtureBodyObject(try #require(network.sentRequest))
-        #expect(body["model"] as? String == "asked-for-this")
+        #expect(body["model"]?.string == "asked-for-this")
         #expect(response.model == capturedModel)
     }
 
@@ -365,7 +365,7 @@ struct HTTPAIProviderFamilyTests {
         #expect(AIProviderEntry.defaultRequestTimeout == 300)
         let transport = URLSessionHTTPTransport(timeout: entry.requestTimeout)
         let request = try transport.createRequest(
-            endPoint: OpenAIEndPoint.models(address: try entry.serverAddress(), credential: nil)
+            endPoint: OpenAIEndPoint.models(address: try entry.serverAddress(), credential: nil).sealed()
         )
         #expect(request.timeoutInterval == 420)
     }

@@ -1,3 +1,4 @@
+import CoreKit
 import Foundation
 import NetKit
 import Testing
@@ -14,7 +15,7 @@ struct WireCodecRefusalTests {
 
         if fixture.codec.capabilities.tools {
             let body = try await sentBody(fixture, request: request)
-            let tools = try #require(body["tools"] as? [[String: Any]])
+            let tools = try #require(body["tools"]?.array)
             #expect(tools.count == 1)
         } else {
             try await expectRefusal(fixture, request: request, field: "tools")
@@ -28,8 +29,8 @@ struct WireCodecRefusalTests {
 
         if fixture.codec.capabilities.responseFormats.contains(.json) {
             let body = try await sentBody(fixture, request: request)
-            let format = try #require(body["response_format"] as? [String: Any])
-            #expect(format["type"] as? String == "json_object")
+            let format = try #require(body["response_format"]?.object)
+            #expect(format["type"]?.string == "json_object")
         } else {
             try await expectRefusal(fixture, request: request, field: "responseFormat=json")
         }
@@ -124,12 +125,12 @@ struct WireCodecRefusalTests {
             maxTokens: 16
         )
         let body = try await sentBody(fixture, request: request)
-        let messages = try #require(body["messages"] as? [[String: Any]])
-        let assistant = try #require(messages.first { $0["role"] as? String == "assistant" })
-        let calls = try #require(assistant["tool_calls"] as? [[String: Any]])
-        #expect(calls.first?["id"] as? String == "call_abc123")
-        let tool = try #require(messages.first { $0["role"] as? String == "tool" })
-        #expect(tool["tool_call_id"] as? String == "call_abc123")
+        let messages = try #require(body["messages"]?.array)
+        let assistant = try #require(messages.first { $0["role"]?.string == "assistant" })
+        let calls = try #require(assistant["tool_calls"]?.array)
+        #expect(calls.first?["id"]?.string == "call_abc123")
+        let tool = try #require(messages.first { $0["role"]?.string == "tool" })
+        #expect(tool["tool_call_id"]?.string == "call_abc123")
     }
 
     @Test("a tool result with no id to echo is refused")
@@ -163,11 +164,11 @@ struct WireCodecRefusalTests {
             fixture,
             request: makeFixtureRequest("Name a colour.", systemPrompt: "Reply with one word only.")
         )
-        #expect(body["system_prompt"] as? String == "Reply with one word only.")
-        let input = try #require(body["input"] as? [[String: Any]])
+        #expect(body["system_prompt"]?.string == "Reply with one word only.")
+        let input = try #require(body["input"]?.array)
         #expect(input.count == 1)
-        #expect(input.first?["content"] as? String == "Name a colour.")
-        #expect(input.first?["type"] as? String == "text")
+        #expect(input.first?["content"]?.string == "Name a colour.")
+        #expect(input.first?["type"]?.string == "text")
     }
 
     @Test("the native family sends every user turn as its own typed part, in order")
@@ -181,8 +182,8 @@ struct WireCodecRefusalTests {
             maxTokens: 16
         )
         let body = try await sentBody(fixture, request: request)
-        let input = try #require(body["input"] as? [[String: Any]])
-        #expect(input.map { $0["content"] as? String } == ["Name a colour.", "Make it blue."])
+        let input = try #require(body["input"]?.array)
+        #expect(input.map { $0["content"]?.string } == ["Name a colour.", "Make it blue."])
         #expect(input.allSatisfy { $0["content"] != nil && $0["text"] == nil })
     }
 
@@ -197,7 +198,7 @@ struct WireCodecRefusalTests {
     func nativeUsesTheBudgetFieldItAccepts() async throws {
         let fixture = try #require(wireFamilyFixtures.first { $0.family == .lmStudioNative })
         let body = try await sentBody(fixture, request: makeFixtureRequest(maxTokens: 64))
-        #expect(body["max_output_tokens"] as? Int == 64)
+        #expect(body["max_output_tokens"]?.int == 64)
         #expect(body["max_tokens"] == nil)
     }
 
@@ -217,30 +218,30 @@ struct WireCodecRefusalTests {
             maxTokens: 16
         )
         let body = try await sentBody(fixture, request: request)
-        #expect(body["system"] as? String == "from the field\n\nfrom the array")
-        let messages = try #require(body["messages"] as? [[String: Any]])
-        #expect(messages.allSatisfy { $0["role"] as? String != "system" })
+        #expect(body["system"]?.string == "from the field\n\nfrom the array")
+        let messages = try #require(body["messages"]?.array)
+        #expect(messages.allSatisfy { $0["role"]?.string != "system" })
     }
 
     @Test("responses sends the system prompt as instructions")
     func responsesUsesInstructions() async throws {
         let fixture = try #require(wireFamilyFixtures.first { $0.family == .openAIResponses })
         let body = try await sentBody(fixture, request: makeFixtureRequest(systemPrompt: "be brief"))
-        #expect(body["instructions"] as? String == "be brief")
+        #expect(body["instructions"]?.string == "be brief")
     }
 
     @Test("chat completions sends the system prompt as the first message")
     func chatUsesAFirstMessage() async throws {
         let fixture = try #require(wireFamilyFixtures.first { $0.family == .openAIChat })
         let body = try await sentBody(fixture, request: makeFixtureRequest(systemPrompt: "be brief"))
-        let messages = try #require(body["messages"] as? [[String: Any]])
-        #expect(messages.first?["role"] as? String == "system")
-        #expect(messages.first?["content"] as? String == "be brief")
+        let messages = try #require(body["messages"]?.array)
+        #expect(messages.first?["role"]?.string == "system")
+        #expect(messages.first?["content"]?.string == "be brief")
     }
 
     /// Sends a request through the family's real provider on a stub transport,
     /// and returns the JSON body that went out.
-    private func sentBody(_ fixture: WireFamilyFixture, request: AIRequest) async throws -> [String: Any] {
+    private func sentBody(_ fixture: WireFamilyFixture, request: AIRequest) async throws -> JSONValue {
         let network = MockHTTPTransport()
         network.answer(json: fixture.reply)
         let provider = HTTPAIProvider(

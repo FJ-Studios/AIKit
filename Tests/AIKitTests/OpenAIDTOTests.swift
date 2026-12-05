@@ -5,13 +5,13 @@ import Testing
 @testable import AIKit
 
 /// The JSON object a DTO encodes to, for asserting wire key names.
-private func wireObject(_ value: some Encodable) throws -> [String: Any] {
+private func wireObject(_ value: some Encodable) throws -> JSONValue {
     let data = try JSONCodec().encode(value)
-    return try #require(try JSONSerialization.jsonObject(with: data) as? [String: Any])
+    return try JSONValue(wire: data)
 }
 
 /// Encode, then decode, and hand back both the model and its wire object.
-private func roundTrip<T: Codable>(_ value: T) throws -> (model: T, wire: [String: Any]) {
+private func roundTrip<T: Codable>(_ value: T) throws -> (model: T, wire: JSONValue) {
     let data = try JSONCodec().encode(value)
     return (try JSONCodec().decode(T.self, from: data), try wireObject(value))
 }
@@ -36,15 +36,15 @@ struct OpenAIDTOTests {
 
         let dict = try wireObject(request)
 
-        #expect(dict["model"] as? String == "gpt-4")
-        #expect(dict["temperature"] as? Double == 0.7)
-        #expect(dict["max_tokens"] as? Int == 1024)
-        #expect(dict["stream"] as? Bool == false)
+        #expect(dict["model"]?.string == "gpt-4")
+        #expect(dict["temperature"]?.double == 0.7)
+        #expect(dict["max_tokens"]?.int == 1024)
+        #expect(dict["stream"]?.bool == false)
 
-        let messages = try #require(dict["messages"] as? [[String: Any]])
+        let messages = try #require(dict["messages"]?.array)
         #expect(messages.count == 2)
-        #expect(messages[0]["role"] as? String == "system")
-        #expect(messages[1]["content"] as? String == "Hello")
+        #expect(messages[0]["role"]?.string == "system")
+        #expect(messages[1]["content"]?.string == "Hello")
     }
 
     @Test("ChatCompletionRequest encodes tools")
@@ -69,14 +69,14 @@ struct OpenAIDTOTests {
         )
 
         let dict = try wireObject(request)
-        let tools = try #require(dict["tools"] as? [[String: Any]])
+        let tools = try #require(dict["tools"]?.array)
         #expect(tools.count == 1)
-        #expect(tools[0]["type"] as? String == "function")
+        #expect(tools[0]["type"]?.string == "function")
 
-        let function = try #require(tools[0]["function"] as? [String: Any])
-        #expect(function["name"] as? String == "get_weather")
-        let parameters = try #require(function["parameters"] as? [String: Any])
-        #expect(parameters["type"] as? String == "object")
+        let function = try #require(tools[0]["function"]?.object)
+        #expect(function["name"]?.string == "get_weather")
+        let parameters = try #require(function["parameters"]?.object)
+        #expect(parameters["type"]?.string == "object")
     }
 
     @Test("ChatCompletionRequest encodes response_format")
@@ -91,8 +91,8 @@ struct OpenAIDTOTests {
             responseFormat: .init(type: "json_object")
         )
 
-        let format = try #require(try wireObject(request)["response_format"] as? [String: Any])
-        #expect(format["type"] as? String == "json_object")
+        let format = try #require(try wireObject(request)["response_format"]?.object)
+        #expect(format["type"]?.string == "json_object")
     }
 
     @Test("ChatCompletionResponse round trips, and keeps its snake_case wire keys")
@@ -122,12 +122,12 @@ struct OpenAIDTOTests {
         #expect(decoded.usage?.completionTokens == 5)
         #expect(decoded.usage?.totalTokens == 15)
 
-        let choice = try #require((wire["choices"] as? [[String: Any]])?.first)
-        #expect(choice["finish_reason"] as? String == "stop")
-        let usage = try #require(wire["usage"] as? [String: Any])
-        #expect(usage["prompt_tokens"] as? Int == 10)
-        #expect(usage["completion_tokens"] as? Int == 5)
-        #expect(usage["total_tokens"] as? Int == 15)
+        let choice = try #require((wire["choices"]?.array)?.first)
+        #expect(choice["finish_reason"]?.string == "stop")
+        let usage = try #require(wire["usage"]?.object)
+        #expect(usage["prompt_tokens"]?.int == 10)
+        #expect(usage["completion_tokens"]?.int == 5)
+        #expect(usage["total_tokens"]?.int == 15)
     }
 
     @Test("ChatCompletionResponse carries tool calls, under tool_calls")
@@ -167,9 +167,9 @@ struct OpenAIDTOTests {
         #expect(toolCall.function.arguments == fixtureToolArguments)
 
         let message = try #require(
-            ((wire["choices"] as? [[String: Any]])?.first)?["message"] as? [String: Any])
+            ((wire["choices"]?.array)?.first)?["message"]?.object)
         #expect(message["tool_calls"] != nil)
-        let arguments = try #require((message["tool_calls"] as? [[String: Any]])?.first)
+        let arguments = try #require((message["tool_calls"]?.array)?.first)
         #expect(arguments["function"] != nil)
     }
 
@@ -201,8 +201,8 @@ struct OpenAIDTOTests {
         #expect(decoded == chunk)
         #expect(decoded.choices[0].delta.content == nil)
         #expect(decoded.choices[0].finishReason == "stop")
-        let choice = try #require((wire["choices"] as? [[String: Any]])?.first)
-        #expect(choice["finish_reason"] as? String == "stop")
+        let choice = try #require((wire["choices"]?.array)?.first)
+        #expect(choice["finish_reason"]?.string == "stop")
     }
 
     @Test("ChatCompletionChunk round trips a role-only delta")
@@ -253,7 +253,7 @@ struct OpenAIDTOTests {
         #expect(toolDelta.function?.name == "calc")
         #expect(toolDelta.function?.arguments == fixtureToolArgumentsCity)
 
-        let delta = try #require(((wire["choices"] as? [[String: Any]])?.first)?["delta"] as? [String: Any])
+        let delta = try #require(((wire["choices"]?.array)?.first)?["delta"]?.object)
         #expect(delta["tool_calls"] != nil)
     }
 
@@ -276,8 +276,8 @@ struct OpenAIDTOTests {
         #expect(decoded.data[2].ownedBy == "openai-internal")
         #expect(decoded.data[2].created == nil)
 
-        let rows = try #require(wire["data"] as? [[String: Any]])
-        #expect(rows[0]["owned_by"] as? String == "openai")
+        let rows = try #require(wire["data"]?.array)
+        #expect(rows[0]["owned_by"]?.string == "openai")
         #expect(rows[2]["created"] == nil)
     }
 
@@ -292,8 +292,8 @@ struct OpenAIDTOTests {
         #expect(decoded.data[0].id == "local-model")
         #expect(decoded.data[0].ownedBy == nil)
         #expect(decoded.data[0].created == nil)
-        let row = try #require((wire["data"] as? [[String: Any]])?.first)
-        #expect(row.keys.sorted() == ["id"])
+        let row = try #require((wire["data"]?.array)?.first)
+        #expect(row.object?.keys.sorted() == ["id"])
     }
 
     @Test("ChatMessage encodes assistant message with tool_calls")
@@ -321,20 +321,20 @@ struct OpenAIDTOTests {
             responseFormat: nil
         )
 
-        let messages = try #require(try wireObject(request)["messages"] as? [[String: Any]])
+        let messages = try #require(try wireObject(request)["messages"]?.array)
         let msg = messages[0]
 
         #expect(msg["content"] == nil)
-        #expect(msg["role"] as? String == "assistant")
+        #expect(msg["role"]?.string == "assistant")
 
-        let toolCalls = try #require(msg["tool_calls"] as? [[String: Any]])
+        let toolCalls = try #require(msg["tool_calls"]?.array)
         #expect(toolCalls.count == 1)
-        #expect(toolCalls[0]["id"] as? String == "call_001")
-        #expect(toolCalls[0]["type"] as? String == "function")
+        #expect(toolCalls[0]["id"]?.string == "call_001")
+        #expect(toolCalls[0]["type"]?.string == "function")
 
-        let fn = try #require(toolCalls[0]["function"] as? [String: Any])
-        #expect(fn["name"] as? String == "search")
-        #expect(fn["arguments"] as? String == fixtureToolArguments)
+        let fn = try #require(toolCalls[0]["function"]?.object)
+        #expect(fn["name"]?.string == "search")
+        #expect(fn["arguments"]?.string == fixtureToolArguments)
     }
 
     @Test("ChatMessage encodes tool result message with tool_call_id")
@@ -349,12 +349,12 @@ struct OpenAIDTOTests {
             responseFormat: nil
         )
 
-        let messages = try #require(try wireObject(request)["messages"] as? [[String: Any]])
+        let messages = try #require(try wireObject(request)["messages"]?.array)
         let msg = messages[0]
 
-        #expect(msg["role"] as? String == "tool")
-        #expect(msg["content"] as? String == "42°C")
-        #expect(msg["tool_call_id"] as? String == "call_001")
+        #expect(msg["role"]?.string == "tool")
+        #expect(msg["content"]?.string == "42°C")
+        #expect(msg["tool_call_id"]?.string == "call_001")
         #expect(msg["tool_calls"] == nil)
     }
 
@@ -380,7 +380,7 @@ struct OpenAIDTOTests {
             tools: nil,
             responseFormat: nil
         )
-        let messages = try #require(try wireObject(request)["messages"] as? [[String: Any]])
+        let messages = try #require(try wireObject(request)["messages"]?.array)
         #expect(messages[0]["content"] == nil)
     }
 
@@ -396,7 +396,7 @@ struct OpenAIDTOTests {
     func jsonFragmentEncodesValidJSON() throws {
         let fragment = JSONFragment(rawJSON: fixtureToolSchema)
         let data = try JSONCodec().encode(fragment)
-        let decoded = try JSONSerialization.jsonObject(with: data) as? [String: Any]
-        #expect(decoded?["type"] as? String == "object")
+        let decoded = try JSONValue(wire: data)
+        #expect(decoded["type"]?.string == "object")
     }
 }

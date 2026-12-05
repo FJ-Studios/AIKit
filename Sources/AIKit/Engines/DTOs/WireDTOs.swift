@@ -1,19 +1,6 @@
 import CoreKit
 import Foundation
 
-/// Encodes a request body to a JSON object, once, so an encoding failure
-/// reaches the caller as a thrown error rather than a bodyless request.
-func encodeWireJSONObject<Body: Encodable>(_ body: Body, label: String) throws -> [String: Any] {
-    let data = try JSONCodec().encode(body)
-    guard let object = try JSONSerialization.jsonObject(with: data) as? [String: Any] else {
-        throw EncodingError.invalidValue(
-            body,
-            .init(codingPath: [], debugDescription: "Request body for \(label) did not encode to a JSON object")
-        )
-    }
-    return object
-}
-
 /// The error body every one of these surfaces answers with, in both forms seen in the wild: `{"error": {"message":
 /// "…"}}` and the bare `{"error": "…"}`.
 struct WireErrorBody: Decodable, Sendable {

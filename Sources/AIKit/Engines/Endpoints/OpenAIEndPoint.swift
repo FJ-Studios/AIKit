@@ -1,3 +1,4 @@
+import CoreKit
 import Foundation
 import NetKit
 
@@ -81,25 +82,19 @@ enum OpenAIEndPoint: WireEndPoint {
         return headers
     }
 
-    var queryParams: [String: Any]? { nil }
-
-    var body: [String: Any]? {
-        try? bodyObject()
-    }
-
-    /// The request body as a JSON object; nil for a call that has none.
-    func bodyObject() throws -> [String: Any]? {
+    /// The request body; nil for a call that has none.
+    func wireBody() throws -> [String: JSONValue]? {
         switch self {
         case .models:
             return nil
         case .chatCompletions(_, _, let body):
-            return try encodeWireJSONObject(body, label: "ChatCompletionRequest")
+            return try encodeWireBody(body)
         case .responses(_, _, let body):
-            return try encodeWireJSONObject(body, label: "ResponsesRequest")
+            return try encodeWireBody(body)
         case .completions(_, _, let body):
-            return try encodeWireJSONObject(body, label: "CompletionsRequest")
+            return try encodeWireBody(body)
         case .embeddings(_, _, let body):
-            return try encodeWireJSONObject(body, label: "EmbeddingsRequest")
+            return try encodeWireBody(body)
         }
     }
 }

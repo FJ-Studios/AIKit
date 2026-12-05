@@ -144,7 +144,7 @@ struct MCPEngineTests {
         #expect(endpoint.host == "127.0.0.1")
         #expect(endpoint.port == 9999)
         #expect(endpoint.scheme == "http")
-        #expect(endpoint.body == nil)
+        #expect(try endpoint.wireBody() == nil)
         #expect(endpoint.apiPath.isEmpty, "a server at the root has no mount path")
     }
 
@@ -154,7 +154,7 @@ struct MCPEngineTests {
             server: try MCPServerLocation(validating: "\(fixtureMCPServerRoot)/mcp")
         )
         #expect(endpoint.apiPath == "/mcp")
-        #expect(try NetworkService().createRequest(endPoint: endpoint).url?.path == "/mcp/tools/list")
+        #expect(try NetworkService().createRequest(endPoint: endpoint.sealed()).url?.path == "/mcp/tools/list")
     }
 
     @Test(
@@ -181,16 +181,18 @@ struct MCPEngineTests {
         )
         #expect(endpoint.method == .POST)
         #expect(endpoint.path == "/tools/call")
-        let body = try #require(endpoint.body)
-        #expect(body["name"] as? String == "ocr")
-        #expect(body["arguments"] as? [String: String] == ["page": "1"])
+        let body = try #require(try endpoint.wireBody())
+        #expect(body["name"]?.string == "ocr")
+        #expect(body["arguments"] == .object(["page": .string("1")]))
     }
 
     @Test("MCPCallToolRequest encodes the exact bytes the hand-written literal did")
     func callToolBodyByteParity() throws {
         let arguments = ["page": "1", "lang": "fr"]
-        let legacy: [String: Any] = ["name": "ocr", "arguments": arguments]
-        let legacyData = try JSONSerialization.data(withJSONObject: legacy, options: [.sortedKeys])
+        let legacy = JSONValue.object([
+            "name": .string("ocr"), "arguments": .object(arguments.mapValues(JSONValue.string)),
+        ])
+        let legacyData = try JSONCodec().encode(legacy)
 
         let encoder = JSONCodec()
         let dtoData = try encoder.encode(MCPCallToolRequest(name: "ocr", arguments: arguments))

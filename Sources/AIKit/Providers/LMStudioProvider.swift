@@ -115,7 +115,7 @@ struct LMStudioProvider: AgentProviding, Sendable {
         let address = try entry.serverAddress()
         let transport = self.transport(requestTimeout)
         let reply: LMStudioModelsReply = try await transport.sendRequest(
-            endpoint: LMStudioEndPoint.models(address: address, credential: nil)
+            endpoint: LMStudioEndPoint.models(address: address, credential: nil).sealed()
         )
         return reply.data
     }
@@ -128,7 +128,7 @@ struct LMStudioProvider: AgentProviding, Sendable {
                 address: address,
                 credential: nil,
                 body: LMStudioModelLoadRequest(model: model, contextLength: contextLength, ttl: ttl)
-            ),
+            ).sealed(),
             address: address
         )
     }
@@ -138,7 +138,8 @@ struct LMStudioProvider: AgentProviding, Sendable {
         let address = try entry.serverAddress()
         try await send(
             LMStudioEndPoint.unloadModel(
-                address: address, credential: nil, body: LMStudioModelUnloadRequest(model: model)),
+                address: address, credential: nil, body: LMStudioModelUnloadRequest(model: model)
+            ).sealed(),
             address: address
         )
     }

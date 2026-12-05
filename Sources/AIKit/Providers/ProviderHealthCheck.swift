@@ -31,7 +31,7 @@ struct ProviderHealthCheck: Sendable {
         do {
             let address = try AIServerAddress(validating: baseURL)
             request = try URLSessionHTTPTransport(timeout: timeout)
-                .createRequest(endPoint: OpenAIEndPoint.models(address: address, credential: nil))
+                .createRequest(endPoint: try OpenAIEndPoint.models(address: address, credential: nil).sealed())
         } catch {
             return HealthStatus(
                 available: false,

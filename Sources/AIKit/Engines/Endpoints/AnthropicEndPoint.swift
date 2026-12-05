@@ -1,3 +1,4 @@
+import CoreKit
 import Foundation
 import NetKit
 
@@ -73,19 +74,13 @@ enum AnthropicEndPoint: WireEndPoint {
         return headers
     }
 
-    var queryParams: [String: Any]? { nil }
-
-    var body: [String: Any]? {
-        try? bodyObject()
-    }
-
     /// - Throws: An encoding error when the body cannot be serialised.
-    func bodyObject() throws -> [String: Any]? {
+    func wireBody() throws -> [String: JSONValue]? {
         switch self {
         case .messages(_, _, let body):
-            return try encodeWireJSONObject(body, label: "AnthropicMessagesRequest")
+            return try encodeWireBody(body)
         case .countTokens(_, _, let body):
-            return try encodeWireJSONObject(body, label: "AnthropicCountTokensRequest")
+            return try encodeWireBody(body)
         case .models, .model:
             return nil
         }

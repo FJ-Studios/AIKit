@@ -215,64 +215,18 @@ struct JSONFragment: Encodable, Sendable {
     let rawJSON: String
 
     func encode(to encoder: Encoder) throws {
-        var container = encoder.singleValueContainer()
-        guard let data = rawJSON.data(using: .utf8) else {
+        let value = try JSONValue(parsingJSON: rawJSON)
+        switch value {
+        case .object, .array:
+            try value.encode(to: encoder)
+        case .string, .integer, .double, .bool, .null:
             throw EncodingError.invalidValue(
                 rawJSON,
                 EncodingError.Context(
                     codingPath: encoder.codingPath,
-                    debugDescription: "JSONFragment: rawJSON is not valid UTF-8"
+                    debugDescription: "JSONFragment: rawJSON is not a JSON object or array"
                 )
             )
-        }
-        let object = try JSONSerialization.jsonObject(with: data)
-        let reEncoded = try JSONSerialization.data(withJSONObject: object)
-        let rawValue = try JSONCodec().decode(AnyCodable.self, from: reEncoded)
-        try container.encode(rawValue)
-    }
-}
-
-/// Minimal type-erased Codable wrapper for arbitrary JSON.
-private enum AnyCodable: Codable, Sendable {
-    case string(String)
-    case int(Int)
-    case double(Double)
-    case bool(Bool)
-    case array([AnyCodable])
-    case dictionary([String: AnyCodable])
-    case null
-
-    init(from decoder: Decoder) throws {
-        let container = try decoder.singleValueContainer()
-        if let value = try? container.decode(Bool.self) {
-            self = .bool(value)
-        } else if let value = try? container.decode(Int.self) {
-            self = .int(value)
-        } else if let value = try? container.decode(Double.self) {
-            self = .double(value)
-        } else if let value = try? container.decode(String.self) {
-            self = .string(value)
-        } else if let value = try? container.decode([AnyCodable].self) {
-            self = .array(value)
-        } else if let value = try? container.decode([String: AnyCodable].self) {
-            self = .dictionary(value)
-        } else if container.decodeNil() {
-            self = .null
-        } else {
-            throw DecodingError.dataCorruptedError(in: container, debugDescription: "Unsupported JSON value")
-        }
-    }
-
-    func encode(to encoder: Encoder) throws {
-        var container = encoder.singleValueContainer()
-        switch self {
-        case .string(let value): try container.encode(value)
-        case .int(let value): try container.encode(value)
-        case .double(let value): try container.encode(value)
-        case .bool(let value): try container.encode(value)
-        case .array(let value): try container.encode(value)
-        case .dictionary(let value): try container.encode(value)
-        case .null: try container.encodeNil()
         }
     }
 }
